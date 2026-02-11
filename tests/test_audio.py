@@ -400,13 +400,15 @@ class TestPCM16ToWav:
         from backend.audio import PCM16ConversionError
 
         # 创建一个会导致转换失败的场景
-        # 方式：使用有效的 base64 但解码后数据太少
+        # 方式：使用数据长度不是 (sample_width * channels) 倍数的数据
+        # sample_width=2, channels=1, 所以数据长度应该是 2 的倍数
+        # 使用 3 字节的数据会引发 ValueError
         import base64
-        short_pcm16 = base64.b64encode(b"\x00\x01").decode("utf-8")
+        invalid_pcm16 = base64.b64encode(b"\x00\x01\x02").decode("utf-8")
 
         # 修改后应该抛出异常
         with pytest.raises(PCM16ConversionError) as exc_info:
-            self.processor.pcm16_to_wav(short_pcm16)
+            self.processor.pcm16_to_wav(invalid_pcm16)
 
         # 验证异常消息包含有用信息
         assert "PCM16 转 WAV 失败" in str(exc_info.value)

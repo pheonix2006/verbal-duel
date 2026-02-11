@@ -209,7 +209,10 @@ class AudioProcessor:
             pcm16_base64: base64 编码的 PCM16 原始音频数据
 
         Returns:
-            base64 编码的 WAV 音频数据，失败返回 None
+            base64 编码的 WAV 音频数据
+
+        Raises:
+            PCM16ConversionError: 当 PCM16 转 WAV 失败时
         """
         # 验证输入
         if not pcm16_base64 or len(pcm16_base64) == 0:
@@ -247,8 +250,9 @@ class AudioProcessor:
             return self.encode_base64(wav_data)
 
         except Exception as e:
-            print(f"PCM16 转 WAV 失败: {e}")
-            return None
+            error_msg = f"PCM16 转 WAV 失败: {e}"
+            print(error_msg)
+            raise PCM16ConversionError(error_msg) from e
 
 
 # 全局音频处理器实例
