@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WAV 格式验证测试</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; margin-top: 0; }
+        h2 { color: #555; font-size: 18px; margin-bottom: 10px; }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover { background: #0056b3; }
+        button.secondary { background: #6c757d; }
+        button.secondary:hover { background: #545b62; }
+        .log {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Consolas', monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .log-entry { margin: 2px 0; }
+        .log.success { color: #4ec9b0; }
+        .log.error { color: #f48771; }
+        .log.info { color: #569cd6; }
+        .result {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .result.pass { background: #d4edda; color: #155724; }
+        .result.fail { background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <h1>WAV 格式验证测试</h1>
+
+    <div class="container">
+        <h2>测试说明</h2>
+        <p>测试 <code>isValidWavBase64</code> 函数是否能正确识别 WAV 格式。</p>
+        <button onclick="runAllTests()">运行所有测试</button>
+        <button onclick="clearResults()" class="secondary">清空结果</button>
+    </div>
+
+    <div class="container">
+        <h2>测试结果</h2>
+        <div id="results"></div>
+    </div>
+
+    <div class="container">
+        <h2>日志</h2>
+        <button onclick="clearLog()" class="secondary">清空日志</button>
+        <div id="log" class="log"></div>
+    </div>
+
+    <script>
+        // ============== WAV 格式验证函数（从 app.js 复制）=============
+        function isValidWavBase64(base64Audio) {
+            if (!base64Audio || typeof base64Audio !== 'string' || base64Audio.length < 12) {
+                return false;
+            }
+
+            // WAV 文件头 "RIFF" 的 base64 编码前缀是 "UklGR"
+            const riffPrefix = base64Audio.substring(0, 5);
+            if (riffPrefix !== 'UklGR') {
+                return false;
+            }
+
+            // 进一步验证：解码后检查 "RIFF" 和 "WAVE" 标识
+            try {
+                const decoded = atob(base64Audio);
+
+                // 检查 RIFF 标识 (字节 0-3)
+                if (decoded.substring(0, 4) !== 'RIFF') {
+                    return false;
+                }
+
+                // 检查 WAVE 标识 (字节 8-11)
+                if (decoded.substring(8, 12) !== 'WAVE') {
+                    return false;
+                }
+
+                return true;
+            } catch (e) {
+                console.error('[WAV 验证] base64 解码失败:', e);
+                return false;
+            }
+        }
+
+        // ============== PCM16 转 WAV 函数（用于生成测试数据）=============
+        function pcm16ToWavBase64(pcm16Base64) {
+            if (!pcm16Base64 || pcm16Base64.length === 0) {
+                throw new Error('PCM16 数据为空');
+            }
+
+            let pcmData;
+            try {
+                pcmData = atob(pcm16Base64);
+            } catch (e) {
+                throw new Error('PCM16 base64 解码失败: ' + e.message);
+            }
+
+            const pcmLength = pcmData.length;
+            const wavLength = 44 + pcmLength;
+            const wavBuffer = new ArrayBuffer(wavLength);
+            const view = new DataView(wavBuffer);
+
+            // RIFF 块
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, wavLength - 8, true);
+            writeString(view, 8, 'WAVE');
+
+            // fmt 子块
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, 24000, true);
+            view.setUint32(28, 48000, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+
+            // data 子块
+            writeString(view, 36, 'data');
+            view.setUint32(40, pcmLength, true);
+
+            // 写入 PCM 数据
+            for (let i = 0; i < pcmLength; i++) {
+                view.setUint8(44 + i, pcmData.charCodeAt(i));
+            }
+
+            const wavBytes = new Uint8Array(wavBuffer);
+            let binary = '';
+            for (let i = 0; i < wavBytes.byteLength; i++) {
+                binary += String.fromCharCode(wavBytes[i]);
+            }
+            return btoa(binary);
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        // ============== 测试数据生成 ==============
+        function generateTestPcm16(duration = 0.1) {
+            const numSamples = Math.floor(24000 * duration);
+            const pcmData = new Int16Array(numSamples);
+
+            for (let i = 0; i < numSamples; i++) {
+                const t = i / 24000;
+                const sample = Math.sin(2 * Math.PI * 440 * t) * 16383;
+                pcmData[i] = Math.floor(sample);
+            }
+
+            const pcm16Bytes = new Uint8Array(pcmData.buffer);
+            let binary = '';
+            for (let i = 0; i < pcm16Bytes.byteLength; i++) {
+                binary += String.fromCharCode(pcm16Bytes[i]);
+            }
+            return btoa(binary);
+        }
+
+        // ============== 日志工具 ==============
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log ${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] [${type.toUpperCase()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        function addResult(testName, passed, details = '') {
+            const resultsDiv = document.getElementById('results');
+            const resultDiv = document.createElement('div');
+            resultDiv.className = `result ${passed ? 'pass' : 'fail'}`;
+            resultDiv.innerHTML = `
+                <strong>${passed ? '✓' : '✗'} ${testName}</strong>
+                ${details ? `<br><small>${details}</small>` : ''}
+            `;
+            resultsDiv.appendChild(resultDiv);
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+        }
+
+        // ============== 测试用例 ==============
+        function runAllTests() {
+            clearResults();
+            clearLog();
+            log('开始运行 WAV 格式验证测试...', 'info');
+
+            let passedCount = 0;
+            let totalCount = 0;
+
+            // 测试 1: 有效的 WAV 数据
+            totalCount++;
+            log('测试 1: 有效的 WAV 数据', 'info');
+            try {
+                const pcm16 = generateTestPcm16(0.1);
+                const wavBase64 = pcm16ToWavBase64(pcm16);
+                const isValid = isValidWavBase64(wavBase64);
+                if (isValid) {
+                    passedCount++;
+                    addResult('有效的 WAV 数据', true, `正确识别为 WAV 格式，前缀: ${wavBase64.substring(0, 10)}...`);
+                    log('测试 1 通过', 'success');
+                } else {
+                    addResult('有效的 WAV 数据', false, '未能正确识别 WAV 格式');
+                    log('测试 1 失败: 未能识别 WAV 格式', 'error');
+                }
+            } catch (e) {
+                addResult('有效的 WAV 数据', false, `异常: ${e.message}`);
+                log(`测试 1 异常: ${e.message}`, 'error');
+            }
+
+            // 测试 2: 无效的 PCM16 数据
+            totalCount++;
+            log('测试 2: 无效的 PCM16 数据', 'info');
+            try {
+                const pcm16 = generateTestPcm16(0.1);
+                const isValid = isValidWavBase64(pcm16);
+                if (!isValid) {
+                    passedCount++;
+                    addResult('无效的 PCM16 数据', true, `正确识别为非 WAV 格式，前缀: ${pcm16.substring(0, 10)}...`);
+                    log('测试 2 通过', 'success');
+                } else {
+                    addResult('无效的 PCM16 数据', false, '错误地将 PCM16 识别为 WAV');
+                    log('测试 2 失败: 错误地识别为 WAV', 'error');
+                }
+            } catch (e) {
+                addResult('无效的 PCM16 数据', false, `异常: ${e.message}`);
+                log(`测试 2 异常: ${e.message}`, 'error');
+            }
+
+            // 测试 3: 空字符串
+            totalCount++;
+            log('测试 3: 空字符串', 'info');
+            const isValidEmpty = isValidWavBase64('');
+            if (!isValidEmpty) {
+                passedCount++;
+                addResult('空字符串', true, '正确拒绝空字符串');
+                log('测试 3 通过', 'success');
+            } else {
+                addResult('空字符串', false, '错误地接受了空字符串');
+                log('测试 3 失败', 'error');
+            }
+
+            // 测试 4: null
+            totalCount++;
+            log('测试 4: null', 'info');
+            const isValidNull = isValidWavBase64(null);
+            if (!isValidNull) {
+                passedCount++;
+                addResult('null 值', true, '正确拒绝 null');
+                log('测试 4 通过', 'success');
+            } else {
+                addResult('null 值', false, '错误地接受了 null');
+                log('测试 4 失败', 'error');
+            }
+
+            // 测试 5: 无效的 base64 字符串
+            totalCount++;
+            log('测试 5: 无效的 base64 字符串', 'info');
+            const isValidInvalid = isValidWavBase64('not-a-valid-base64!!!');
+            if (!isValidInvalid) {
+                passedCount++;
+                addResult('无效的 base64', true, '正确拒绝无效 base64');
+                log('测试 5 通过', 'success');
+            } else {
+                addResult('无效的 base64', false, '错误地接受了无效 base64');
+                log('测试 5 失败', 'error');
+            }
+
+            // 测试 6: 以 "UklGR" 开头但不是有效 WAV
+            totalCount++;
+            log('测试 6: 伪造的 WAV 前缀', 'info');
+            const fakeWav = 'UklGR' + btoa('not-really-wav-data');
+            const isValidFake = isValidWavBase64(fakeWav);
+            if (!isValidFake) {
+                passedCount++;
+                addResult('伪造的 WAV 前缀', true, '正确拒绝伪造的 WAV 数据');
+                log('测试 6 通过', 'success');
+            } else {
+                addResult('伪造的 WAV 前缀', false, '错误地接受了伪造的 WAV');
+                log('测试 6 失败', 'error');
+            }
+
+            // 测试 7: 验证前缀检查
+            totalCount++;
+            log('测试 7: 验证 RIFF 前缀检查', 'info');
+            // "UklGR" 是 "RIFF" 的 base64
+            const riffBase64 = btoa('RIFF');
+            log(`"RIFF" 的 base64 是: ${riffBase64}`, 'info');
+            if (riffBase64.startsWith('UklGR')) {
+                passedCount++;
+                addResult('RIFF 前缀验证', true, `"RIFF" → base64 → "${riffBase64}" (前5字符: ${riffBase64.substring(0, 5)})`);
+                log('测试 7 通过', 'success');
+            } else {
+                addResult('RIFF 前缀验证', false, `预期 "UklGR..."，实际 "${riffBase64}"`);
+                log('测试 7 失败', 'error');
+            }
+
+            // 测试 8: 验证 WAVE 前缀检查
+            totalCount++;
+            log('测试 8: 验证 WAVE 前缀检查', 'info');
+            const waveBase64 = btoa('WAVE');
+            log(`"WAVE" 的 base64 是: ${waveBase64}`, 'info');
+            if (waveBase64 === 'V0FWRQ==') {
+                passedCount++;
+                addResult('WAVE 前缀验证', true, `"WAVE" → base64 → "${waveBase64}"`);
+                log('测试 8 通过', 'success');
+            } else {
+                addResult('WAVE 前缀验证', false, `预期 "V0FWRQ=="，实际 "${waveBase64}"`);
+                log('测试 8 失败', 'error');
+            }
+
+            // 总结
+            log(`测试完成: ${passedCount}/${totalCount} 通过`, passedCount === totalCount ? 'success' : 'error');
+            const summaryDiv = document.createElement('div');
+            summaryDiv.className = `result ${passedCount === totalCount ? 'pass' : 'fail'}`;
+            summaryDiv.innerHTML = `<strong>总结: ${passedCount}/${totalCount} 测试通过</strong>`;
+            document.getElementById('results').appendChild(summaryDiv);
+        }
+
+        // 页面加载时运行测试
+        window.onload = function() {
+            log('WAV 格式验证测试页面已加载', 'success');
+            log('点击 "运行所有测试" 开始测试', 'info');
+        };
+    </script>
+</body>
+</html>

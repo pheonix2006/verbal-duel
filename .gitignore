@@ -1,0 +1,25 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Test artifacts
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Spec workflow
+.spec-workflow/
+
+# Debug logs
+*.log
+
+# Claude/IDE
+.claude/
+.serena/

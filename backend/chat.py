@@ -4,11 +4,29 @@
 """
 
 import base64
+import logging
 from typing import List, Dict, Optional, Tuple
 from openai import OpenAI
 
 from .config import get_config
 from .audio import get_audio_processor, PCM16ConversionError
+
+# 禁用 OpenAI 库的详细日志输出
+logging.getLogger("openai").setLevel(logging.WARNING)
+logging.getLogger("openai._base_client").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+logger = logging.getLogger(__name__)
+
+# 直接文件日志
+DEBUG_LOG = "E:\\Project\\English\\chat_debug.log"
+
+def write_chat_debug(msg):
+    """直接写入聊天调试日志"""
+    with open(DEBUG_LOG, "a", encoding="utf-8") as f:
+        f.write(f"{msg}\n")
+    print(f"[CHAT DEBUG] {msg}")
 
 
 class ChatManager:
@@ -32,9 +50,16 @@ class ChatManager:
             return
 
         try:
+            import httpx
+            # 创建禁用详细日志的 httpx 客户端
+            http_client = httpx.Client(
+                timeout=httpx.Timeout(60.0, connect=10.0),
+            )
+
             self.client = OpenAI(
                 base_url=self.config.openrouter_base_url,
-                api_key=api_key
+                api_key=api_key,
+                http_client=http_client
             )
         except Exception as e:
             print(f"初始化 OpenAI 客户端失败: {e}")
@@ -109,14 +134,25 @@ class ChatManager:
             如果成功，error_message 为 None
             如果失败，response_audio_base64 和 response_text 可能为 None
         """
+        write_chat_debug("=" * 50)
+        write_chat_debug("chat() 函数被调用")
+
         if not self.client:
+            write_chat_debug("ERROR: OpenAI 客户端未初始化")
             return None, None, "OpenAI 客户端未初始化，请检查 API Key 配置"
 
         if not self.audio_processor.validate_audio_data(audio_base64):
+            write_chat_debug("ERROR: 无效的音频数据")
             return None, None, "无效的音频数据"
+
+        # 调试：记录输入音频
+        write_chat_debug(f"输入音频 base64 长度: {len(audio_base64)} 字符")
+        write_chat_debug(f"配置 convert_audio_backend: {self.config.convert_audio_backend}")
 
         try:
             messages = self._prepare_messages(audio_base64, system_prompt)
+
+            write_chat_debug("调用 OpenAI API (stream=True)...")
 
             # gpt-audio-mini 要求音频输出时必须使用 stream=True
             # 注意：stream=True 时音频格式必须是 "pcm16"
@@ -147,7 +183,8 @@ class ChatManager:
                             if 'transcript' in audio:
                                 response_text_parts.append(audio['transcript'])
                             # data 字段包含 base64 编码的音频数据
-                            if 'data' in audio:
+                            # 只添加非空的数据，避免空字符串问题
+                            if 'data' in audio and audio['data']:
                                 response_audio_chunks.append(audio['data'])
 
             # 合并所有音频 chunk（按顺序连接）
@@ -155,21 +192,34 @@ class ChatManager:
             # 合并所有文本 chunk（按顺序连接）
             response_text = ''.join(response_text_parts) if response_text_parts else ""
 
+            # 调试：记录 API 响应
+            write_chat_debug(f"收到音频块数: {len(response_audio_chunks)}")
+            if response_audio:
+                write_chat_debug(f"合并后音频 base64 长度: {len(response_audio)} 字符")
+
             # 如果没有获取到文字，尝试从完整响应获取
             if not response_text and not response_audio:
+                write_chat_debug("ERROR: API 未返回有效响应")
                 return None, None, "API 未返回有效响应"
 
             # 如果配置了后端转换，将 PCM16 转换为 WAV
+            write_chat_debug(f"检查转换条件: response_audio={response_audio is not None}, convert_audio_backend={self.config.convert_audio_backend}")
             if response_audio and self.config.convert_audio_backend:
+                write_chat_debug("开始 PCM16 -> WAV 转换...")
                 try:
                     wav_audio = self.audio_processor.pcm16_to_wav(response_audio)
-                    if wav_audio:
-                        response_audio = wav_audio
+                    write_chat_debug(f"转换成功！WAV base64 长度: {len(wav_audio)} 字符")
+                    response_audio = wav_audio
                 except PCM16ConversionError as e:
                     # 转换失败时返回错误给前端
                     error_msg = f"音频转换失败: {str(e)}"
-                    print(error_msg)
+                    write_chat_debug(f"ERROR: {error_msg}")
                     return None, None, error_msg
+            else:
+                if response_audio:
+                    write_chat_debug(f"WARNING: 跳过后端转换（convert_audio_backend={self.config.convert_audio_backend}）")
+                else:
+                    write_chat_debug("WARNING: response_audio 为 None，跳过转换")
 
             # 保存到历史记录（使用简单字符串格式，避免无效的音频占位符）
             self.conversation_history.append({
@@ -183,11 +233,13 @@ class ChatManager:
                     "content": response_text or "（语音回复）"
                 })
 
+            write_chat_debug(f"最终返回 audio={response_audio is not None}, text={response_text is not None}")
+            write_chat_debug("=" * 50)
             return response_audio, response_text if response_text else None, None
 
         except Exception as e:
             error_msg = f"API 请求失败: {str(e)}"
-            print(error_msg)
+            write_chat_debug(f"EXCEPTION: {error_msg}")
             return None, None, error_msg
 
     def clear_history(self) -> None:

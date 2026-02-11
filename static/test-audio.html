@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>音频转换测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+        }
+        .log {
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 3px;
+            font-family: monospace;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .log-entry {
+            margin: 2px 0;
+        }
+        .success { color: green; }
+        .error { color: red; }
+        .info { color: blue; }
+    </style>
+</head>
+<body>
+    <h1>音频转换测试工具</h1>
+
+    <div class="section">
+        <h2>1. 测试 WAV 转换函数</h2>
+        <p>生成一个简单的测试音（440Hz 正弦波），转换为 PCM16，再转为 WAV，然后播放</p>
+        <button onclick="testWavConversion()">测试 WAV 转换</button>
+        <audio id="testAudio" controls></audio>
+    </div>
+
+    <div class="section">
+        <h2>2. 测试从后端获取的音频</h2>
+        <p>输入从后端返回的 base64 PCM16 数据进行测试</p>
+        <textarea id="pcm16Input" placeholder="粘贴 base64 PCM16 数据..." rows="5" style="width: 100%;"></textarea><br>
+        <button onclick="testBackendAudio()">测试并播放</button>
+        <audio id="backendAudio" controls></audio>
+    </div>
+
+    <div class="section">
+        <h2>3. 调试日志</h2>
+        <div id="log" class="log"></div>
+        <button onclick="clearLog()">清空日志</button>
+    </div>
+
+    <script>
+        // ============== 日志工具 ==============
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        // ============== WAV 转换函数（与 app.js 相同）=============
+        function pcm16ToWavBase64(pcm16Base64) {
+            if (!pcm16Base64 || pcm16Base64.length === 0) {
+                throw new Error('PCM16 数据为空');
+            }
+
+            // 解码 base64 PCM16 数据
+            let pcmData;
+            try {
+                pcmData = atob(pcm16Base64);
+            } catch (e) {
+                throw new Error('PCM16 base64 解码失败: ' + e.message);
+            }
+
+            const pcmLength = pcmData.length;
+
+            // PCM16 数据必须是偶数长度（每个采样 2 字节）
+            if (pcmLength % 2 !== 0) {
+                console.warn('[WAV 转换] PCM16 数据长度不是偶数，可能有问题');
+            }
+
+            const wavLength = 44 + pcmLength; // WAV 头 44 字节 + PCM 数据
+
+            // 创建 WAV 文件缓冲区
+            const wavBuffer = new ArrayBuffer(wavLength);
+            const view = new DataView(wavBuffer);
+
+            // ============== WAV 文件头结构 (44 字节) ==============
+            // RIFF 块 (0-11)
+            writeString(view, 0, 'RIFF');              // 0-3: ChunkID "RIFF"
+            view.setUint32(4, wavLength - 8, true);    // 4-7: ChunkSize (文件大小 - 8)
+            writeString(view, 8, 'WAVE');              // 8-11: Format "WAVE"
+
+            // fmt 子块 (12-35)
+            writeString(view, 12, 'fmt ');             // 12-15: Subchunk1ID "fmt "
+            view.setUint32(16, 16, true);              // 16-19: Subchunk1Size (16 for PCM)
+            view.setUint16(20, 1, true);               // 20-21: AudioFormat (1 = PCM)
+            view.setUint16(22, 1, true);               // 22-23: NumChannels (1 = mono)
+            view.setUint32(24, 24000, true);           // 24-27: SampleRate (24000 Hz)
+            view.setUint32(28, 48000, true);           // 28-31: ByteRate (24000 * 1 * 2 = 48000)
+            view.setUint16(32, 2, true);               // 32-33: BlockAlign (1 * 2 = 2)
+            view.setUint16(34, 16, true);              // 34-35: BitsPerSample (16)
+
+            // data 子块 (36-43)
+            writeString(view, 36, 'data');             // 36-39: Subchunk2ID "data"
+            view.setUint32(40, pcmLength, true);       // 40-43: Subchunk2Size (PCM 数据长度)
+
+            // 写入 PCM 数据 (44 开始)
+            for (let i = 0; i < pcmLength; i++) {
+                view.setUint8(44 + i, pcmData.charCodeAt(i));
+            }
+
+            // 转换回 base64
+            const wavBytes = new Uint8Array(wavBuffer);
+            let binary = '';
+            for (let i = 0; i < wavBytes.byteLength; i++) {
+                binary += String.fromCharCode(wavBytes[i]);
+            }
+            return btoa(binary);
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        // ============== 测试函数 ==============
+        function testWavConversion() {
+            log('开始测试 WAV 转换...', 'info');
+
+            try {
+                // 生成一个简单的测试音：440Hz 正弦波，24000Hz 采样率，1 秒
+                const sampleRate = 24000;
+                const duration = 1; // 秒
+                const numSamples = sampleRate * duration;
+                const frequency = 440; // A4 音符
+
+                const pcmData = new Int16Array(numSamples);
+
+                for (let i = 0; i < numSamples; i++) {
+                    const t = i / sampleRate;
+                    // 生成正弦波，幅度为最大值的 50%
+                    const sample = Math.sin(2 * Math.PI * frequency * t) * 16383;
+                    pcmData[i] = Math.floor(sample);
+                }
+
+                // 转换为 base64
+                const pcm16Bytes = new Uint8Array(pcmData.buffer);
+                let binary = '';
+                for (let i = 0; i < pcm16Bytes.byteLength; i++) {
+                    binary += String.fromCharCode(pcm16Bytes[i]);
+                }
+                const pcm16Base64 = btoa(binary);
+
+                log(`生成测试音: ${numSamples} 采样点 (${duration}秒 @ ${sampleRate}Hz)`, 'info');
+                log(`PCM16 数据大小: ${pcm16Bytes.byteLength} 字节`, 'info');
+
+                // 转换为 WAV
+                const wavBase64 = pcm16ToWavBase64(pcm16Base64);
+                log(`WAV base64 数据大小: ${wavBase64.length} 字符`, 'success');
+
+                // 创建 Audio 元素并播放
+                const audioBytes = atob(wavBase64);
+                const audioArray = new Uint8Array(audioBytes.length);
+                for (let i = 0; i < audioBytes.length; i++) {
+                    audioArray[i] = audioBytes.charCodeAt(i);
+                }
+
+                const audioBlob = new Blob([audioArray], { type: 'audio/wav' });
+                const audioUrl = URL.createObjectURL(audioBlob);
+
+                const audio = document.getElementById('testAudio');
+                audio.src = audioUrl;
+                audio.play().then(() => {
+                    log('测试音播放成功！', 'success');
+                }).catch(e => {
+                    log('播放失败: ' + e.message, 'error');
+                });
+
+            } catch (e) {
+                log('测试失败: ' + e.message, 'error');
+                console.error(e);
+            }
+        }
+
+        function testBackendAudio() {
+            const pcm16Input = document.getElementById('pcm16Input').value.trim();
+
+            if (!pcm16Input) {
+                log('请输入 PCM16 数据', 'error');
+                return;
+            }
+
+            log('开始测试后端音频...', 'info');
+            log(`输入数据长度: ${pcm16Input.length}`, 'info');
+
+            try {
+                const wavBase64 = pcm16ToWavBase64(pcm16Input);
+                log(`转换后 WAV 数据长度: ${wavBase64.length}`, 'success');
+
+                // 创建 Audio 元素
+                const audioBytes = atob(wavBase64);
+                const audioArray = new Uint8Array(audioBytes.length);
+                for (let i = 0; i < audioBytes.length; i++) {
+                    audioArray[i] = audioBytes.charCodeAt(i);
+                }
+
+                const audioBlob = new Blob([audioArray], { type: 'audio/wav' });
+                const audioUrl = URL.createObjectURL(audioBlob);
+
+                const audio = document.getElementById('backendAudio');
+                audio.src = audioUrl;
+                audio.play().then(() => {
+                    log('后端音频播放成功！', 'success');
+                }).catch(e => {
+                    log('播放失败: ' + e.message, 'error');
+                    log('Audio error: ' + (audio.error ? audio.error.message : 'unknown'), 'error');
+                });
+
+            } catch (e) {
+                log('测试失败: ' + e.message, 'error');
+                console.error(e);
+            }
+        }
+
+        // 页面加载时自动测试
+        window.onload = function() {
+            log('音频测试工具已加载', 'success');
+            log('点击 "测试 WAV 转换" 生成并播放测试音', 'info');
+        };
+    </script>
+</body>
+</html>
