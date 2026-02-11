@@ -195,7 +195,7 @@ class AudioProcessor:
         except Exception:
             return False
 
-    def pcm16_to_wav(self, pcm16_base64: str) -> Optional[str]:
+    def pcm16_to_wav(self, pcm16_base64: str) -> str:
         """
         将 base64 编码的 PCM16 音频数据转换为 base64 编码的 WAV 格式
 
@@ -216,17 +216,16 @@ class AudioProcessor:
         """
         # 验证输入
         if not pcm16_base64 or len(pcm16_base64) == 0:
-            return None
+            raise PCM16ConversionError("PCM16 数据为空")
 
         try:
             # 解码 base64 PCM16 数据
             pcm_data = self.decode_base64(pcm16_base64)
-        except Exception:
-            return None
+        except Exception as e:
+            raise PCM16ConversionError(f"Base64 解码失败: {e}") from e
 
         if not PYDUB_AVAILABLE:
-            print("错误: pydub 未安装，无法进行 PCM16 转 WAV")
-            return None
+            raise PCM16ConversionError("pydub 未安装，无法进行 PCM16 转 WAV")
 
         try:
             # 使用 pydub 从原始 PCM16 数据创建音频段

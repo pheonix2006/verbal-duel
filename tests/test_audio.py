@@ -299,14 +299,18 @@ class TestPCM16ToWav:
         print(f"✓ PCM16 转 WAV 成功，WAV 大小: {len(wav_bytes)} 字节")
 
     def test_pcm16_to_wav_with_empty_data(self):
-        """测试：空数据应该返回 None 或抛出异常"""
-        result = self.processor.pcm16_to_wav("")
-        assert result is None, "空数据应该返回 None"
+        """测试：空数据应该抛出异常"""
+        from backend.audio import PCM16ConversionError
+
+        with pytest.raises(PCM16ConversionError):
+            self.processor.pcm16_to_wav("")
 
     def test_pcm16_to_wav_with_invalid_base64(self):
-        """测试：无效的 base64 数据应该返回 None"""
-        result = self.processor.pcm16_to_wav("not-valid-base64!!!")
-        assert result is None, "无效的 base64 应该返回 None"
+        """测试：无效的 base64 数据应该抛出异常"""
+        from backend.audio import PCM16ConversionError
+
+        with pytest.raises(PCM16ConversionError):
+            self.processor.pcm16_to_wav("not-valid-base64!!!")
 
     def test_pcm16_to_wav_format_parameters(self):
         """测试：转换后的 WAV 文件参数正确（24000 Hz, 单声道, 16bit）"""
@@ -381,19 +385,6 @@ class TestPCM16ToWav:
             print(f"✓ 完整往返测试通过，WAV 可正常加载")
         except Exception as e:
             pytest.fail(f"生成的 WAV 无法被 pydub 加载: {e}")
-
-    def test_pcm16_to_wav_returns_none_on_invalid_data(self):
-        """测试：当 PCM16 数据无效时，pcm16_to_wav 应该返回 None"""
-        # 这个测试验证当前行为：无效数据返回 None
-        # 后续我们会修改这个行为为抛出异常
-
-        # 无效的 PCM16 数据（太短）
-        invalid_pcm16 = "abc"  # base64 编码后太短，无法构成有效音频
-
-        result = self.processor.pcm16_to_wav(invalid_pcm16)
-
-        # 当前实现返回 None
-        assert result is None, "无效数据当前应该返回 None"
 
     def test_pcm16_to_wav_raises_exception_on_conversion_failure(self):
         """测试：当 PCM16 转 WAV 失败时，应该抛出异常而非返回 None"""
