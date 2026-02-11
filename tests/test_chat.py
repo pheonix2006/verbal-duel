@@ -394,8 +394,10 @@ class TestChatManagerUnit:
         mock_chunk1.choices = [mock_choice1]
 
         # 第二个 chunk 带有音频
+        # 创建有效的 PCM16 数据（长度必须是 2 字节的倍数）
+        pcm16_samples = b"\x00\x00" * 2400  # 2400 个 16-bit 采样点 = 0.1 秒
         mock_delta2 = Mock()
-        mock_delta2.audio = {"data": base64.b64encode(b"audio_response").decode("utf-8")}  # dict 类型
+        mock_delta2.audio = {"data": base64.b64encode(pcm16_samples).decode("utf-8")}  # dict 类型
 
         mock_choice2 = Mock()
         mock_choice2.delta = mock_delta2
