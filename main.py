@@ -19,6 +19,7 @@ import uvicorn
 from backend.config import get_config, reset_config
 from backend.chat import get_chat_manager, reset_chat_manager
 from backend.audio import get_audio_processor
+from backend import database
 
 # 配置日志（同时输出到控制台和文件）
 logging.basicConfig(
@@ -56,6 +57,43 @@ class ChatRequest(BaseModel):
     audio: str  # base64 编码的音频
     format: str = "webm"  # 音频格式
     system_prompt: Optional[str] = None  # 可选的系统提示词
+    conversation_id: Optional[str] = None  # 可选的会话 ID
+
+
+class ConversationCreate(BaseModel):
+    """创建会话请求模型"""
+    title: Optional[str] = None
+    system_prompt: Optional[str] = None
+
+
+class ConversationUpdate(BaseModel):
+    """更新会话请求模型"""
+    title: str
+
+
+class ConversationResponse(BaseModel):
+    """会话响应模型"""
+    id: str
+    title: Optional[str] = None
+    system_prompt: Optional[str] = None
+    created_at: str
+    updated_at: str
+
+
+class MessageResponse(BaseModel):
+    """消息响应模型"""
+    id: str
+    conversation_id: str
+    role: str
+    content: Optional[str] = None
+    audio_path: Optional[str] = None
+    created_at: str
+
+
+class ConversationDetail(BaseModel):
+    """会话详情响应模型"""
+    conversation: ConversationResponse
+    messages: List[MessageResponse]
 
 
 class ChatResponse(BaseModel):
@@ -91,10 +129,15 @@ app = FastAPI(
 # 获取项目根目录
 ROOT_DIR = Path(__file__).parent
 STATIC_DIR = ROOT_DIR / "static"
+DATA_DIR = ROOT_DIR / "data"
 
 # 挂载静态文件目录
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+# 挂载数据目录（音频文件）
+if DATA_DIR.exists():
+    app.mount("/data", StaticFiles(directory=str(DATA_DIR)), name="data")
 
 
 # ============== 辅助函数 ==============
@@ -117,6 +160,14 @@ async def favicon():
     return Response(status_code=204)  # 204 No Content，浏览器不再请求
 
 
+@app.on_event("startup")
+async def startup_event():
+    """应用启动时初始化数据库"""
+    # 注意：测试时会替换数据库引擎，所以这里不需要重复初始化
+    # 测试会直接调用 database.init_db()
+    pass
+
+
 @app.get("/", response_class=HTMLResponse)
 async def root():
     """主页 - 返回前端页面"""
@@ -136,7 +187,7 @@ async def root():
     """
 
 
-@app.post("/chat", response_model=ChatResponse)
+@app.post("/chat")
 async def chat(request: ChatRequest):
     """
     聊天接口
@@ -177,16 +228,18 @@ async def chat(request: ChatRequest):
 
     # 调用聊天 API
     write_debug("[DEBUG /chat] 调用 chat_manager.chat...")
-    response_audio, response_text, error = chat_manager.chat(
+    response_audio, response_text, error, conversation_id = chat_manager.chat(
         wav_base64,
-        request.system_prompt
+        request.system_prompt,
+        request.conversation_id,
+        save_audio=True  # 启用音频文件保存
     )
 
     if error:
         write_debug(f"[DEBUG /chat] chat_manager.chat 返回错误: {error}")
         return ChatResponse(error=error)
 
-    write_debug(f"[DEBUG /chat] 返回响应")
+    write_debug(f"[DEBUG /chat] 返回响应, conversation_id={conversation_id}")
     if response_audio:
         write_debug(f"[DEBUG /chat] 响应音频 base64 长度: {len(response_audio)} 字符")
     else:
@@ -202,14 +255,14 @@ async def chat(request: ChatRequest):
 
 
 @app.get("/history", response_model=List[HistoryItem])
-async def get_history():
+async def get_history(conversation_id: Optional[str] = None):
     """
     获取对话历史
 
-    返回当前会话的所有对话记录
+    返回指定会话的所有对话记录
     """
     chat_manager = get_chat_manager()
-    history = chat_manager.get_history_summary()
+    history = chat_manager.get_history_summary(conversation_id)
 
     return [
         HistoryItem(role=item["role"], content=item["content"])
@@ -230,6 +283,226 @@ async def clear_history():
     return {
         "status": "success",
         "message": "对话历史已清空"
+    }
+
+
+# ============== 会话管理端点 ==============
+
+@app.post("/conversations", response_model=ConversationResponse)
+async def create_conversation(request: ConversationCreate):
+    """
+    创建新会话
+
+    创建一个新的对话会话
+    """
+    conversation = database.create_conversation(
+        title=request.title,
+        system_prompt=request.system_prompt
+    )
+
+    # 设置为当前会话
+    chat_manager = get_chat_manager()
+    chat_manager.set_current_conversation(conversation.id)
+
+    return ConversationResponse(
+        id=conversation.id,
+        title=conversation.title,
+        system_prompt=conversation.system_prompt,
+        created_at=conversation.created_at.isoformat() if conversation.created_at else "",
+        updated_at=conversation.updated_at.isoformat() if conversation.updated_at else ""
+    )
+
+
+@app.get("/conversations", response_model=List[ConversationResponse])
+async def get_conversations():
+    """
+    获取所有会话列表
+
+    返回所有会话，按更新时间倒序排列
+    """
+    conversations = database.get_all_conversations()
+
+    return [
+        ConversationResponse(
+            id=conv.id,
+            title=conv.title,
+            system_prompt=conv.system_prompt,
+            created_at=conv.created_at.isoformat() if conv.created_at else "",
+            updated_at=conv.updated_at.isoformat() if conv.updated_at else ""
+        )
+        for conv in conversations
+    ]
+
+
+@app.get("/conversations/current")
+async def get_current_conversation_endpoint():
+    """
+    获取当前会话 ID
+
+    返回当前活动的会话 ID
+    """
+    chat_manager = get_chat_manager()
+    current_id = chat_manager.get_current_conversation_id()
+
+    if current_id is None:
+        return {
+            "conversation_id": None,
+            "message": "没有当前会话"
+        }
+
+    # 获取会话详情
+    conversation = database.get_conversation(current_id)
+    if not conversation:
+        # 会话不存在，清空当前会话
+        chat_manager.set_current_conversation(None)
+        return {
+            "conversation_id": None,
+            "message": "当前会话不存在"
+        }
+
+    return {
+        "conversation_id": current_id,
+        "conversation": {
+            "id": conversation.id,
+            "title": conversation.title,
+            "system_prompt": conversation.system_prompt
+        }
+    }
+
+@app.get("/conversations/{conversation_id}", response_model=ConversationDetail)
+async def get_conversation_detail(conversation_id: str):
+    """
+    获取指定会话详情
+
+    返回会话信息和消息列表
+    """
+    conversation = database.get_conversation(conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=404, detail="会话不存在")
+
+    messages = database.get_messages_by_conversation(conversation_id)
+
+    return ConversationDetail(
+        conversation=ConversationResponse(
+            id=conversation.id,
+            title=conversation.title,
+            system_prompt=conversation.system_prompt,
+            created_at=conversation.created_at.isoformat() if conversation.created_at else "",
+            updated_at=conversation.updated_at.isoformat() if conversation.updated_at else ""
+        ),
+        messages=[
+            MessageResponse(
+                id=msg.id,
+                conversation_id=msg.conversation_id,
+                role=msg.role,
+                content=msg.content,
+                audio_path=msg.audio_path,
+                created_at=msg.created_at.isoformat() if msg.created_at else ""
+            )
+            for msg in messages
+        ]
+    )
+
+
+@app.put("/conversations/{conversation_id}", response_model=ConversationResponse)
+async def update_conversation_title(conversation_id: str, request: ConversationUpdate):
+    """
+    更新会话标题
+
+    更新指定会话的标题
+    """
+    conversation = database.update_conversation(
+        conversation_id=conversation_id,
+        title=request.title
+    )
+
+    if not conversation:
+        raise HTTPException(status_code=404, detail="会话不存在")
+
+    return ConversationResponse(
+        id=conversation.id,
+        title=conversation.title,
+        system_prompt=conversation.system_prompt,
+        created_at=conversation.created_at.isoformat() if conversation.created_at else "",
+        updated_at=conversation.updated_at.isoformat() if conversation.updated_at else ""
+    )
+
+
+@app.delete("/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: str):
+    """
+    删除会话
+
+    删除指定会话及其关联的消息和音频文件
+    """
+    # 删除会话（级联删除消息和音频文件）
+    success = database.delete_conversation(conversation_id)
+
+    if not success:
+        raise HTTPException(status_code=404, detail="会话不存在")
+
+    # 如果删除的是当前会话，清空当前会话 ID
+    chat_manager = get_chat_manager()
+    if chat_manager.get_current_conversation_id() == conversation_id:
+        chat_manager.set_current_conversation(None)
+
+    return {
+        "status": "success",
+        "message": "会话已删除"
+    }
+
+
+@app.get("/audio/{conversation_id}/{filename}")
+async def get_audio_file(conversation_id: str, filename: str):
+    """
+    获取指定会话的音频文件
+
+    返回音频文件的 base64 编码内容
+    """
+    import base64
+    import re
+
+    # 安全检查：确保 conversation_id 是有效的 UUID 格式
+    if not re.match(r'^[a-f0-9-]{36}$', conversation_id):
+        raise HTTPException(status_code=400, detail="无效的会话 ID")
+
+    # 安全检查：确保文件名合法（防止路径遍历攻击）
+    if not re.match(r'^[\w_\-\.]+\.wav$', filename):
+        raise HTTPException(status_code=400, detail="无效的文件名")
+
+    audio_dir = database.get_audio_dir()
+    file_path = os.path.join(audio_dir, conversation_id, filename)
+
+    # 检查文件是否存在
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="音频文件不存在")
+
+    # 读取文件并转换为 base64
+    with open(file_path, 'rb') as f:
+        audio_data = f.read()
+
+    base64_data = base64.b64encode(audio_data).decode('utf-8')
+
+    return {"audio": base64_data}
+
+
+@app.post("/conversations/{conversation_id}/switch")
+async def switch_conversation(conversation_id: str):
+    """
+    切换当前会话
+
+    切换后，/chat 请求将关联到该会话
+    """
+    chat_manager = get_chat_manager()
+    success = chat_manager.set_current_conversation(conversation_id)
+
+    if not success:
+        raise HTTPException(status_code=404, detail="会话不存在")
+
+    return {
+        "status": "success",
+        "message": "已切换到指定会话",
+        "conversation_id": conversation_id
     }
 
 

@@ -11,11 +11,30 @@ const state = {
     mediaRecorder: null,
     audioChunks: [],
     currentAudio: null,
+    // 侧边栏状态
+    sidebarOpen: window.innerWidth > 1024, // 大屏默认展开
     // 音频配置：后端是否转换音频格式
     audioConfig: {
         convertAudioBackend: true,
         audioFormat: 'wav'  // 'wav' 或 'pcm16'
-    }
+    },
+    // 系统提示词组件状态
+    systemPromptState: {
+        isExpanded: true,  // 默认展开
+        currentPrompt: '',
+        storageKey: 'voicechat_system_prompt'
+    },
+    // 会话状态
+    conversationState: {
+        conversations: [],
+        currentConversationId: null,
+        isLoadingConversations: false
+    },
+    // 音频波形可视化
+    audioContext: null,
+    analyser: null,
+    dataArray: null,
+    animationId: null
 };
 
 // ============== DOM 元素 ==============
@@ -28,7 +47,26 @@ const elements = {
     systemPrompt: document.getElementById('systemPrompt'),
     exportButton: document.getElementById('exportButton'),
     clearButton: document.getElementById('clearButton'),
-    errorToast: document.getElementById('errorToast')
+    errorToast: document.getElementById('errorToast'),
+    // 新增元素
+    sidebar: document.getElementById('sidebar'),
+    sidebarOverlay: document.getElementById('sidebarOverlay'),
+    menuButton: document.getElementById('menuButton'),
+    settingsPanel: document.getElementById('settingsPanel'),
+    settingsButton: document.getElementById('settingsButton'),
+    closeSettings: document.getElementById('closeSettings'),
+    newChatButton: document.getElementById('newChatButton'),
+    // 系统提示词组件元素
+    systemPromptWrapper: document.getElementById('systemPromptWrapper'),
+    systemPromptCollapsed: document.getElementById('systemPromptCollapsed'),
+    systemPromptExpanded: document.getElementById('systemPromptExpanded'),
+    systemPromptPreview: document.getElementById('systemPromptPreview'),
+    mainSystemPrompt: document.getElementById('mainSystemPrompt'),
+    expandPromptBtn: document.getElementById('expandPromptBtn'),
+    collapsePromptBtn: document.getElementById('collapsePromptBtn'),
+    applyPromptBtn: document.getElementById('applyPromptBtn'),
+    // 音频波形可视化元素
+    audioWaveform: document.getElementById('audioWaveform')
 };
 
 // ============== 初始化 ==============
@@ -40,13 +78,27 @@ async function init() {
         // 请求麦克风权限
         await requestMicrophonePermission();
 
-        // 加载对话历史
-        await loadHistory();
+        // 初始化系统提示词组件
+        initSystemPromptComponent();
+
+        // 加载会话列表
+        await loadConversations();
+
+        // 加载当前会话的消息
+        if (state.conversationState.currentConversationId) {
+            await loadConversationDetail(state.conversationState.currentConversationId);
+        }
 
         // 设置默认提示词
         const config = await fetchConfig();
         if (config.default_system_prompt) {
             elements.systemPrompt.value = config.default_system_prompt;
+            // 如果 localStorage 没有保存的提示词，使用默认值
+            if (!state.systemPromptState.currentPrompt) {
+                state.systemPromptState.currentPrompt = config.default_system_prompt;
+                updatePromptDisplay();
+                savePromptToStorage();
+            }
         }
 
         // 绑定事件
@@ -137,6 +189,119 @@ function bindEvents() {
 
     // 清空按钮
     elements.clearButton.addEventListener('click', clearHistory);
+
+    // 侧边栏切换
+    elements.menuButton.addEventListener('click', toggleSidebar);
+    elements.sidebarOverlay.addEventListener('click', closeSidebar);
+
+    // 设置面板
+    elements.settingsButton.addEventListener('click', openSettings);
+    elements.closeSettings.addEventListener('click', closeSettings);
+
+    // 新建对话按钮
+    elements.newChatButton.addEventListener('click', createNewConversation);
+
+    // 窗口大小变化处理
+    window.addEventListener('resize', handleResize);
+
+    // 系统提示词组件事件
+    elements.expandPromptBtn.addEventListener('click', expandPrompt);
+    elements.collapsePromptBtn.addEventListener('click', collapsePrompt);
+    elements.applyPromptBtn.addEventListener('click', applyPrompt);
+    elements.mainSystemPrompt.addEventListener('input', onPromptInputChange);
+}
+
+// ============== 音频波形可视化 ==============
+/**
+ * 启动波形动画循环
+ */
+function startWaveformAnimation() {
+    if (!state.analyser || !elements.audioWaveform) return;
+
+    const canvas = elements.audioWaveform;
+    const ctx = canvas.getContext('2d');
+
+    // 设置 Canvas 实际尺寸（考虑设备像素比）
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+
+    const bufferLength = state.analyser.frequencyBinCount;
+    const barCount = 32; // 显示的柱子数量
+    const barWidth = (rect.width / barCount) - 2;
+
+    function draw() {
+        if (!state.isRecording) return;
+
+        state.animationId = requestAnimationFrame(draw);
+
+        // 获取频域数据
+        state.analyser.getByteFrequencyData(state.dataArray);
+
+        // 清空画布
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        // 绘制波形
+        for (let i = 0; i < barCount; i++) {
+            // 将数据映射到柱子
+            const dataIndex = Math.floor(i * bufferLength / barCount);
+            const value = state.dataArray[dataIndex];
+
+            // 计算柱子高度（最小 4px，最大 canvas 高度）
+            const barHeight = Math.max(4, (value / 255) * rect.height * 0.9);
+
+            // 计算位置（居中对齐）
+            const x = i * (barWidth + 2);
+            const y = (rect.height - barHeight) / 2;
+
+            // 创建渐变
+            const gradient = ctx.createLinearGradient(x, y, x, y + barHeight);
+            gradient.addColorStop(0, '#818cf8');
+            gradient.addColorStop(0.5, '#6366f1');
+            gradient.addColorStop(1, '#4f46e5');
+
+            // 绘制圆角矩形
+            ctx.fillStyle = gradient;
+            roundRect(ctx, x, y, barWidth, barHeight, barWidth / 2);
+        }
+    }
+
+    draw();
+}
+
+/**
+ * 停止波形动画
+ */
+function stopWaveformAnimation() {
+    if (state.animationId) {
+        cancelAnimationFrame(state.animationId);
+        state.animationId = null;
+    }
+
+    // 清空画布
+    if (elements.audioWaveform) {
+        const canvas = elements.audioWaveform;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+}
+
+/**
+ * 绘制圆角矩形辅助函数
+ */
+function roundRect(ctx, x, y, width, height, radius) {
+    if (width < 2 * radius) radius = width / 2;
+    if (height < 2 * radius) radius = height / 2;
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + width, y, x + width, y + height, radius);
+    ctx.arcTo(x + width, y + height, x, y + height, radius);
+    ctx.arcTo(x, y + height, x, y, radius);
+    ctx.arcTo(x, y, x + width, y, radius);
+    ctx.closePath();
+    ctx.fill();
 }
 
 // ============== 录音功能 ==============
@@ -145,6 +310,22 @@ async function startRecording() {
 
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+        // 创建 AudioContext 和 AnalyserNode 用于波形可视化
+        if (!state.audioContext) {
+            state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        state.analyser = state.audioContext.createAnalyser();
+        state.analyser.fftSize = 256; // 决定波形的精细程度
+        const bufferLength = state.analyser.frequencyBinCount;
+        state.dataArray = new Uint8Array(bufferLength);
+
+        // 连接音频源到分析器
+        const source = state.audioContext.createMediaStreamSource(stream);
+        source.connect(state.analyser);
+
+        // 启动波形绘制动画
+        startWaveformAnimation();
 
         // 创建 MediaRecorder
         const options = { mimeType: 'audio/webm' };
@@ -170,6 +351,7 @@ async function startRecording() {
         elements.recordButton.classList.add('recording');
         elements.recordButton.querySelector('.record-text').textContent = '松开发送';
         elements.recordStatus.textContent = '正在录音...';
+        elements.audioWaveform.classList.add('active');
     } catch (error) {
         console.error('开始录音失败:', error);
         showError('开始录音失败: ' + error.message);
@@ -189,6 +371,9 @@ function stopRecording() {
             // 停止所有轨道
             state.mediaRecorder.stream.getTracks().forEach(track => track.stop());
 
+            // 停止波形动画
+            stopWaveformAnimation();
+
             // 处理录音
             await processRecording();
         };
@@ -197,6 +382,7 @@ function stopRecording() {
     // 更新 UI
     elements.recordButton.classList.remove('recording');
     elements.recordButton.querySelector('.record-text').textContent = '按住说话';
+    elements.audioWaveform.classList.remove('active');
 }
 
 function cancelRecording() {
@@ -207,9 +393,13 @@ function cancelRecording() {
             state.mediaRecorder.stream.getTracks().forEach(track => track.stop());
         }
 
+        // 停止波形动画
+        stopWaveformAnimation();
+
         elements.recordButton.classList.remove('recording');
         elements.recordButton.querySelector('.record-text').textContent = '按住说话';
         elements.recordStatus.textContent = '录音已取消';
+        elements.audioWaveform.classList.remove('active');
     }
 }
 
@@ -253,8 +443,8 @@ async function sendChatRequest(base64Audio) {
             format: 'webm'
         };
 
-        // 添加自定义系统提示词
-        const customPrompt = elements.systemPrompt.value.trim();
+        // 添加自定义系统提示词（优先使用主组件的值）
+        const customPrompt = state.systemPromptState.currentPrompt || elements.systemPrompt.value.trim();
         if (customPrompt) {
             requestBody.system_prompt = customPrompt;
         }
@@ -353,20 +543,11 @@ function addMessageToHistory(role, content, audioData) {
     });
     meta.appendChild(time);
 
-    // 添加播放按钮（如果有音频）
+    // 添加音频播放器（如果有音频）
     if (audioData) {
         console.log('[音频调试] 收到音频数据，类型:', typeof audioData, '长度:', audioData ? audioData.length : 0);
-        const playButton = document.createElement('button');
-        playButton.className = 'play-audio-button';
-        playButton.innerHTML = `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M8 5v14l11-7z"/>
-            </svg>
-            播放
-        `;
-
-        playButton.addEventListener('click', () => playAudio(audioData, playButton));
-        meta.appendChild(playButton);
+        const audioPlayer = createAudioPlayer(audioData);
+        meta.appendChild(audioPlayer);
     } else {
         console.log('[音频调试] 没有音频数据，audioData:', audioData);
     }
@@ -507,150 +688,360 @@ function writeString(view, offset, string) {
     }
 }
 
-// ============== 播放音频 ==============
-function playAudio(base64Audio, button) {
-    console.log('[播放音频] 开始播放流程，音频数据长度:', base64Audio ? base64Audio.length : 0);
-    console.log('[播放音频] 后端转换配置:', state.audioConfig.convertAudioBackend);
-    console.log('[播放音频] 音频格式:', state.audioConfig.audioFormat);
+// ============== 音频播放器状态管理 ==============
+const audioPlayerState = {
+    currentPlayer: null,      // 当前播放的 Audio 对象
+    currentPlayerElement: null, // 当前播放器的 DOM 元素
+    progressUpdateInterval: null,
+    isPaused: false
+};
 
-    // 停止当前播放
-    if (state.currentAudio) {
-        console.log('[播放音频] 停止当前播放');
-        state.currentAudio.pause();
-        state.currentAudio = null;
+// ============== 创建音频播放器 ==============
+/**
+ * 创建带有进度条和时间显示的音频播放器
+ * @param {string} base64Audio - base64 编码的音频数据
+ * @returns {HTMLElement} 音频播放器 DOM 元素
+ */
+function createAudioPlayer(base64Audio) {
+    const player = document.createElement('div');
+    player.className = 'audio-player';
+    player.dataset.audioData = base64Audio;
 
-        // 重置所有播放按钮
-        document.querySelectorAll('.play-audio-button').forEach(btn => {
-            btn.classList.remove('playing');
-            btn.innerHTML = `
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M8 5v14l11-7z"/>
-                </svg>
-                播放
-            `;
-        });
-    }
+    player.innerHTML = `
+        <button class="audio-play-button" title="播放">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5v14l11-7z"/>
+            </svg>
+        </button>
+        <div class="audio-progress-container">
+            <div class="audio-progress-bar" title="点击跳转">
+                <div class="audio-progress-fill">
+                    <div class="audio-progress-handle"></div>
+                </div>
+            </div>
+            <span class="audio-time-display">0:00 / 0:00</span>
+        </div>
+    `;
 
-    // 验证音频数据
-    if (!base64Audio || typeof base64Audio !== 'string' || base64Audio.length === 0) {
-        console.error('[播放音频] 音频数据无效:', base64Audio);
-        showError('音频数据为空');
+    // 绑定事件
+    const playButton = player.querySelector('.audio-play-button');
+    const progressBar = player.querySelector('.audio-progress-bar');
+
+    playButton.addEventListener('click', () => toggleAudioPlay(player, base64Audio));
+    progressBar.addEventListener('click', (e) => seekAudio(player, e));
+
+    return player;
+}
+
+// ============== 格式化时间 ==============
+/**
+ * 将秒数格式化为 MM:SS 格式
+ * @param {number} seconds - 秒数
+ * @returns {string} 格式化的时间字符串
+ */
+function formatTime(seconds) {
+    if (isNaN(seconds) || !isFinite(seconds)) return '0:00';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+// ============== 播放/暂停切换 ==============
+/**
+ * 切换音频播放/暂停状态
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ * @param {string} base64Audio - base64 编码的音频数据
+ */
+function toggleAudioPlay(playerElement, base64Audio) {
+    const isCurrentPlayer = audioPlayerState.currentPlayerElement === playerElement;
+
+    // 如果点击的是当前播放器
+    if (isCurrentPlayer && audioPlayerState.currentPlayer) {
+        if (audioPlayerState.isPaused) {
+            // 继续播放
+            resumeAudio(playerElement);
+        } else {
+            // 暂停播放
+            pauseAudio(playerElement);
+        }
         return;
     }
 
-    console.log('[播放音频] 原始音频数据长度:', base64Audio.length);
-    console.log('[播放音频] 原始音频数据前100字符:', base64Audio.substring(0, 100));
+    // 停止其他正在播放的音频
+    stopAllAudioPlayers();
 
-    // 解码并播放
+    // 开始播放新音频
+    startAudioPlayback(playerElement, base64Audio);
+}
+
+// ============== 开始播放音频 ==============
+/**
+ * 开始播放音频
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ * @param {string} base64Audio - base64 编码的音频数据
+ */
+async function startAudioPlayback(playerElement, base64Audio) {
     try {
-        let wavBase64;
-
-        // 首先检查数据是否已经是有效的 WAV 格式
-        const isAlreadyWav = isValidWavBase64(base64Audio);
-        console.log('[播放音频] 是否已为 WAV 格式:', isAlreadyWav);
-
-        // 检查后端是否已经转换为 WAV
-        if (isAlreadyWav) {
-            // 数据已经是有效的 WAV 格式，直接使用
-            console.log('[播放音频] 使用已有的 WAV 数据');
-            wavBase64 = base64Audio;
-        } else if (state.audioConfig.convertAudioBackend) {
-            // 后端配置为转换，但数据不是 WAV - 可能是转换失败
-            console.error('[播放音频] 后端配置为转换音频，但收到的不是有效 WAV 格式');
-            console.error('[播放音频] 数据前缀:', base64Audio.substring(0, 20));
-            throw new Error('后端音频转换失败：收到的数据不是有效的 WAV 格式');
-        } else {
-            // 需要前端转换 PCM16 到 WAV
-            console.log('[播放音频] 前端转换 PCM16 到 WAV');
-            wavBase64 = pcm16ToWavBase64(base64Audio);
-        }
-
-        console.log('[播放音频] WAV 数据长度:', wavBase64.length);
-
-        // 验证 WAV 头（安全检查）
-        const audioBytes = atob(wavBase64);
-        const headerBytes = [];
-        for (let i = 0; i < Math.min(12, audioBytes.length); i++) {
-            headerBytes.push(audioBytes.charCodeAt(i));
-        }
-        console.log('[播放音频] WAV 头部 (前12字节):', headerBytes);
-
-        // 再次验证 RIFF/WAVE 标识
-        if (audioBytes.substring(0, 4) !== 'RIFF' || audioBytes.substring(8, 12) !== 'WAVE') {
-            throw new Error('WAV 文件头无效: 缺少 RIFF/WAVE 标识');
-        }
-        console.log('[播放音频] WAV 头验证通过');
-
-        const audioArray = new Uint8Array(audioBytes.length);
-        for (let i = 0; i < audioBytes.length; i++) {
-            audioArray[i] = audioBytes.charCodeAt(i);
-        }
-
+        // 准备音频数据
+        const wavBase64 = await prepareAudioData(base64Audio);
+        const audioArray = decodeBase64Audio(wavBase64);
         const audioBlob = new Blob([audioArray], { type: 'audio/wav' });
         const audioUrl = URL.createObjectURL(audioBlob);
-        console.log('[播放音频] Blob URL:', audioUrl);
-        console.log('[播放音频] Blob 大小:', audioBlob.size, '字节');
 
+        // 创建 Audio 对象
         const audio = new Audio(audioUrl);
-        state.currentAudio = audio;
+        audioPlayerState.currentPlayer = audio;
+        audioPlayerState.currentPlayerElement = playerElement;
+        audioPlayerState.isPaused = false;
 
-        button.classList.add('playing');
-        button.innerHTML = `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
-            </svg>
-            播放中
-        `;
+        // 更新 UI 为播放状态
+        updatePlayerUI(playerElement, 'playing');
 
-        // 设置加载完成事件
-        audio.onloadedmetadata = () => {
-            console.log('[播放音频] 音频元数据加载完成，时长:', audio.duration, '秒');
-        };
+        // 设置音频事件
+        setupAudioEvents(audio, playerElement, audioUrl);
 
-        audio.onloadeddata = () => {
-            console.log('[播放音频] 音频数据加载完成');
-        };
+        // 开始播放
+        await audio.play();
 
-        audio.onended = () => {
-            console.log('[播放音频] 播放结束');
-            button.classList.remove('playing');
-            button.innerHTML = `
+        // 启动进度更新
+        startProgressUpdate(audio, playerElement);
+
+    } catch (error) {
+        console.error('[音频播放] 播放失败:', error);
+        showError('播放失败: ' + error.message);
+        updatePlayerUI(playerElement, 'stopped');
+    }
+}
+
+// ============== 准备音频数据 ==============
+/**
+ * 准备音频数据，转换为 WAV 格式（如果需要）
+ * @param {string} base64Audio - 原始 base64 音频数据
+ * @returns {string} WAV 格式的 base64 音频数据
+ */
+async function prepareAudioData(base64Audio) {
+    // 验证音频数据
+    if (!base64Audio || typeof base64Audio !== 'string' || base64Audio.length === 0) {
+        throw new Error('音频数据为空');
+    }
+
+    // 检查是否已经是 WAV 格式
+    const isAlreadyWav = isValidWavBase64(base64Audio);
+
+    if (isAlreadyWav) {
+        return base64Audio;
+    } else if (state.audioConfig.convertAudioBackend) {
+        throw new Error('后端音频转换失败：收到的数据不是有效的 WAV 格式');
+    } else {
+        // 前端转换 PCM16 到 WAV
+        return pcm16ToWavBase64(base64Audio);
+    }
+}
+
+// ============== 解码 base64 音频 ==============
+/**
+ * 将 base64 音频数据解码为 Uint8Array
+ * @param {string} base64Audio - base64 编码的音频数据
+ * @returns {Uint8Array} 解码后的音频数据
+ */
+function decodeBase64Audio(base64Audio) {
+    const audioBytes = atob(base64Audio);
+    const audioArray = new Uint8Array(audioBytes.length);
+    for (let i = 0; i < audioBytes.length; i++) {
+        audioArray[i] = audioBytes.charCodeAt(i);
+    }
+    return audioArray;
+}
+
+// ============== 设置音频事件 ==============
+/**
+ * 设置音频播放事件监听
+ * @param {HTMLAudioElement} audio - Audio 对象
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ * @param {string} audioUrl - 音频 URL
+ */
+function setupAudioEvents(audio, playerElement, audioUrl) {
+    // 加载元数据
+    audio.onloadedmetadata = () => {
+        updateTimeDisplay(playerElement, 0, audio.duration);
+    };
+
+    // 播放结束
+    audio.onended = () => {
+        stopProgressUpdate();
+        updatePlayerUI(playerElement, 'stopped');
+        updateTimeDisplay(playerElement, 0, audio.duration);
+        audioPlayerState.currentPlayer = null;
+        audioPlayerState.currentPlayerElement = null;
+        URL.revokeObjectURL(audioUrl);
+    };
+
+    // 播放错误
+    audio.onerror = (error) => {
+        console.error('[音频播放] 播放错误:', audio.error);
+        stopProgressUpdate();
+        updatePlayerUI(playerElement, 'stopped');
+        showError('播放失败: ' + (audio.error?.message || '未知错误'));
+        audioPlayerState.currentPlayer = null;
+        audioPlayerState.currentPlayerElement = null;
+        URL.revokeObjectURL(audioUrl);
+    };
+}
+
+// ============== 更新播放器 UI ==============
+/**
+ * 更新播放器 UI 状态
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ * @param {string} state - 状态: 'playing', 'paused', 'stopped'
+ */
+function updatePlayerUI(playerElement, state) {
+    const playButton = playerElement.querySelector('.audio-play-button');
+    const player = playerElement.classList;
+
+    player.remove('playing');
+
+    switch (state) {
+        case 'playing':
+            player.add('playing');
+            playButton.innerHTML = `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+                </svg>
+            `;
+            playButton.title = '暂停';
+            break;
+        case 'paused':
+            player.add('playing');
+            playButton.innerHTML = `
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M8 5v14l11-7z"/>
                 </svg>
-                播放
             `;
-            URL.revokeObjectURL(audioUrl);
-            state.currentAudio = null;
-        };
-
-        audio.onerror = (error) => {
-            console.error('[播放音频] Audio 元素错误:', error);
-            console.error('[播放音频] Audio error 详细:', audio.error);
-            console.error('[播放音频] Audio code:', audio.error ? audio.error.code : 'N/A');
-            button.classList.remove('playing');
-            showError(`播放失败: ${audio.error ? audio.error.message : '未知错误'}`);
-            URL.revokeObjectURL(audioUrl);
-            state.currentAudio = null;
-        };
-
-        console.log('[播放音频] 调用 audio.play()');
-        audio.play().then(() => {
-            console.log('[播放音频] 播放成功');
-        }).catch(error => {
-            console.error('[播放音频] play() 失败:', error);
-            console.error('[播放音频] play() 错误名称:', error.name);
-            console.error('[播放音频] play() 错误消息:', error.message);
-            button.classList.remove('playing');
-            showError('播放失败: ' + error.message);
-            URL.revokeObjectURL(audioUrl);
-            state.currentAudio = null;
-        });
-    } catch (error) {
-        console.error('[播放音频] 解码音频失败:', error);
-        console.error('[播放音频] 错误堆栈:', error.stack);
-        showError('解码音频失败: ' + error.message);
+            playButton.title = '继续';
+            break;
+        case 'stopped':
+            playButton.innerHTML = `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+            `;
+            playButton.title = '播放';
+            break;
     }
+}
+
+// ============== 启动进度更新 ==============
+/**
+ * 启动进度条更新
+ * @param {HTMLAudioElement} audio - Audio 对象
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ */
+function startProgressUpdate(audio, playerElement) {
+    stopProgressUpdate();
+
+    audioPlayerState.progressUpdateInterval = setInterval(() => {
+        if (audio && !audio.paused) {
+            updateProgress(playerElement, audio.currentTime, audio.duration);
+        }
+    }, 100);
+}
+
+// ============== 停止进度更新 ==============
+function stopProgressUpdate() {
+    if (audioPlayerState.progressUpdateInterval) {
+        clearInterval(audioPlayerState.progressUpdateInterval);
+        audioPlayerState.progressUpdateInterval = null;
+    }
+}
+
+// ============== 更新进度条和时间显示 ==============
+/**
+ * 更新进度条和时间显示
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ * @param {number} currentTime - 当前播放时间（秒）
+ * @param {number} duration - 音频总时长（秒）
+ */
+function updateProgress(playerElement, currentTime, duration) {
+    const progressFill = playerElement.querySelector('.audio-progress-fill');
+    const percentage = duration > 0 ? (currentTime / duration) * 100 : 0;
+    progressFill.style.width = `${percentage}%`;
+    updateTimeDisplay(playerElement, currentTime, duration);
+}
+
+// ============== 更新时间显示 ==============
+/**
+ * 更新时间显示
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ * @param {number} currentTime - 当前播放时间（秒）
+ * @param {number} duration - 音频总时长（秒）
+ */
+function updateTimeDisplay(playerElement, currentTime, duration) {
+    const timeDisplay = playerElement.querySelector('.audio-time-display');
+    timeDisplay.textContent = `${formatTime(currentTime)} / ${formatTime(duration)}`;
+}
+
+// ============== 暂停播放 ==============
+function pauseAudio(playerElement) {
+    if (audioPlayerState.currentPlayer) {
+        audioPlayerState.currentPlayer.pause();
+        audioPlayerState.isPaused = true;
+        updatePlayerUI(playerElement, 'paused');
+    }
+}
+
+// ============== 继续播放 ==============
+function resumeAudio(playerElement) {
+    if (audioPlayerState.currentPlayer) {
+        audioPlayerState.currentPlayer.play();
+        audioPlayerState.isPaused = false;
+        updatePlayerUI(playerElement, 'playing');
+    }
+}
+
+// ============== 跳转播放位置 ==============
+/**
+ * 跳转到指定播放位置
+ * @param {HTMLElement} playerElement - 播放器 DOM 元素
+ * @param {MouseEvent} event - 点击事件
+ */
+function seekAudio(playerElement, event) {
+    if (!audioPlayerState.currentPlayer || audioPlayerState.currentPlayerElement !== playerElement) {
+        return;
+    }
+
+    const progressBar = playerElement.querySelector('.audio-progress-bar');
+    const rect = progressBar.getBoundingClientRect();
+    const clickX = event.clientX - rect.left;
+    const percentage = Math.max(0, Math.min(1, clickX / rect.width));
+
+    const audio = audioPlayerState.currentPlayer;
+    if (audio.duration) {
+        audio.currentTime = percentage * audio.duration;
+        updateProgress(playerElement, audio.currentTime, audio.duration);
+    }
+}
+
+// ============== 停止所有音频播放器 ==============
+function stopAllAudioPlayers() {
+    // 停止当前播放
+    if (audioPlayerState.currentPlayer) {
+        audioPlayerState.currentPlayer.pause();
+        audioPlayerState.currentPlayer = null;
+    }
+
+    // 停止进度更新
+    stopProgressUpdate();
+
+    // 重置所有播放器 UI
+    document.querySelectorAll('.audio-player').forEach(player => {
+        updatePlayerUI(player, 'stopped');
+        // 重置进度条
+        const progressFill = player.querySelector('.audio-progress-fill');
+        progressFill.style.width = '0%';
+    });
+
+    audioPlayerState.currentPlayerElement = null;
+    audioPlayerState.isPaused = false;
 }
 
 // ============== 导出历史 ==============
@@ -696,7 +1087,14 @@ async function clearHistory() {
         // 重新加载历史
         elements.historyContainer.innerHTML = `
             <div class="empty-state">
-                <p>开始对话吧！按住按钮说话。</p>
+                <div class="empty-state-icon">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 1C10.3431 1 9 2.34315 9 4V12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12V4C15 2.34315 13.6569 1 12 1Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M19 10V12C19 15.866 15.866 19 12 19C8.13401 19 5 15.866 5 12V10H3V12C3 16.5352 6.39291 20.2886 10.75 20.8976V23H13.25V20.8976C17.6071 20.2886 21 16.5352 21 12V10H19Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <h3>开始语音对话</h3>
+                <p>按住下方按钮开始说话，AI 会以语音回复</p>
             </div>
         `;
 
@@ -724,15 +1122,18 @@ function scrollToBottom() {
 }
 
 function updateStatus(status) {
-    elements.statusIndicator.className = `status-indicator ${status}`;
+    // 使用新的状态指示器类名
+    elements.statusIndicator.className = `status-indicator-compact ${status}`;
 
+    // 新设计中状态指示器没有文字，只有颜色点
+    // 可以通过 title 属性提供悬浮提示
     const statusTexts = {
         'online': '服务在线',
         'offline': '服务离线',
         'loading': '正在连接...'
     };
 
-    elements.statusText.textContent = statusTexts[status] || '未知状态';
+    elements.statusIndicator.title = statusTexts[status] || '未知状态';
 }
 
 function showError(message) {
@@ -742,6 +1143,578 @@ function showError(message) {
     setTimeout(() => {
         elements.errorToast.classList.remove('show');
     }, 4000);
+}
+
+// ============== 侧边栏控制 ==============
+function toggleSidebar() {
+    state.sidebarOpen = !state.sidebarOpen;
+    updateSidebarState();
+}
+
+function closeSidebar() {
+    state.sidebarOpen = false;
+    updateSidebarState();
+}
+
+function updateSidebarState() {
+    if (state.sidebarOpen) {
+        elements.sidebar.classList.add('show');
+        elements.sidebarOverlay.classList.add('show');
+    } else {
+        elements.sidebar.classList.remove('show');
+        elements.sidebarOverlay.classList.remove('show');
+    }
+}
+
+function handleResize() {
+    // 大屏幕默认展开侧边栏，小屏幕默认收起
+    if (window.innerWidth > 1024) {
+        state.sidebarOpen = true;
+    } else {
+        state.sidebarOpen = false;
+    }
+    updateSidebarState();
+}
+
+// ============== 设置面板控制 ==============
+function openSettings() {
+    elements.settingsPanel.classList.add('show');
+}
+
+function closeSettings() {
+    elements.settingsPanel.classList.remove('show');
+}
+
+// ============== 会话管理 ==============
+
+/**
+ * 加载所有会话列表
+ */
+async function loadConversations() {
+    if (state.conversationState.isLoadingConversations) return;
+
+    state.conversationState.isLoadingConversations = true;
+
+    try {
+        const response = await fetch('/conversations');
+        if (!response.ok) {
+            throw new Error('加载会话失败');
+        }
+
+        const conversations = await response.json();
+        state.conversationState.conversations = conversations;
+
+        // 获取当前会话 ID
+        await getCurrentConversation();
+
+        // 渲染会话列表
+        renderConversations();
+    } catch (error) {
+        console.error('加载会话失败:', error);
+        showError('加载会话失败: ' + error.message);
+    } finally {
+        state.conversationState.isLoadingConversations = false;
+    }
+}
+
+/**
+ * 获取当前会话 ID
+ */
+async function getCurrentConversation() {
+    try {
+        const response = await fetch('/conversations/current');
+        if (!response.ok) return;
+
+        const data = await response.json();
+        state.conversationState.currentConversationId = data.conversation_id;
+    } catch (error) {
+        console.error('获取当前会话失败:', error);
+    }
+}
+
+/**
+ * 渲染会话列表（按日期分组）
+ */
+function renderConversations() {
+    const sidebarContent = document.getElementById('sidebarContent');
+    if (!sidebarContent) return;
+
+    const conversations = state.conversationState.conversations;
+
+    // 没有会话时显示空状态
+    if (conversations.length === 0) {
+        sidebarContent.innerHTML = '<div class="empty-history" id="emptyConversations">暂无会话记录</div>';
+        return;
+    }
+
+    // 按日期分组
+    const grouped = groupConversationsByDate(conversations);
+
+    // 生成 HTML
+    let html = '';
+    const dateLabels = {
+        'today': '今天',
+        'yesterday': '昨天',
+        'week': '过去 7 天',
+        'earlier': '更早'
+    };
+
+    for (const [group, items] of Object.entries(grouped)) {
+        if (items.length > 0) {
+            html += `
+                <div class="sidebar-section">
+                    <div class="sidebar-section-title">${dateLabels[group] || group}</div>
+                    <div class="conversation-list">
+            `;
+
+            for (const conv of items) {
+                const isActive = conv.id === state.conversationState.currentConversationId;
+                const title = conv.title || '新对话';
+                const activeClass = isActive ? 'active' : '';
+
+                html += `
+                    <div class="conversation-item ${activeClass}" data-id="${conv.id}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M21 15C21 15.5304 20.7893 16.0391 20.4142 16.4142C20.0391 16.7893 19.5304 17 19 17H7L3 21V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H19C19.5304 3 20.0391 3.21071 20.4142 3.58579C20.7893 3.96086 21 4.46957 21 5V15Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span class="conversation-title">${escapeHtml(title)}</span>
+                        <button class="delete-conversation" data-id="${conv.id}" title="删除会话">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+            }
+
+            html += `
+                    </div>
+                </div>
+            `;
+        }
+    }
+
+    sidebarContent.innerHTML = html;
+
+    // 绑定点击事件
+    bindConversationEvents();
+}
+
+/**
+ * 按日期分组会话
+ */
+function groupConversationsByDate(conversations) {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const weekAgo = new Date(today);
+    weekAgo.setDate(weekAgo.getDate() - 7);
+
+    const groups = {
+        today: [],
+        yesterday: [],
+        week: [],
+        earlier: []
+    };
+
+    conversations.forEach(conv => {
+        const updatedDate = new Date(conv.updated_at);
+        const convDate = new Date(updatedDate.getFullYear(), updatedDate.getMonth(), updatedDate.getDate());
+
+        if (convDate.getTime() === today.getTime()) {
+            groups.today.push(conv);
+        } else if (convDate.getTime() === yesterday.getTime()) {
+            groups.yesterday.push(conv);
+        } else if (convDate >= weekAgo) {
+            groups.week.push(conv);
+        } else {
+            groups.earlier.push(conv);
+        }
+    });
+
+    return groups;
+}
+
+/**
+ * 绑定会话列表事件
+ */
+function bindConversationEvents() {
+    // 会话项点击事件
+    document.querySelectorAll('.conversation-item').forEach(item => {
+        item.addEventListener('click', (e) => {
+            // 如果点击的是删除按钮，不触发切换
+            if (e.target.closest('.delete-conversation')) {
+                return;
+            }
+
+            const conversationId = item.dataset.id;
+            switchToConversation(conversationId);
+        });
+    });
+
+    // 删除按钮事件
+    document.querySelectorAll('.delete-conversation').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const conversationId = btn.dataset.id;
+            deleteConversation(conversationId);
+        });
+    });
+}
+
+/**
+ * 切换到指定会话
+ */
+async function switchToConversation(conversationId) {
+    try {
+        const response = await fetch(`/conversations/${conversationId}/switch`, {
+            method: 'POST'
+        });
+
+        if (!response.ok) {
+            throw new Error('切换会话失败');
+        }
+
+        // 更新当前会话 ID
+        state.conversationState.currentConversationId = conversationId;
+
+        // 重新加载会话详情
+        await loadConversationDetail(conversationId);
+
+        // 更新会话列表的高亮状态
+        renderConversations();
+
+        // 移动端：关闭侧边栏
+        if (window.innerWidth <= 1024) {
+            closeSidebar();
+        }
+    } catch (error) {
+        console.error('切换会话失败:', error);
+        showError('切换会话失败: ' + error.message);
+    }
+}
+
+/**
+ * 加载会话详情（消息列表）
+ */
+async function loadConversationDetail(conversationId) {
+    try {
+        const response = await fetch(`/conversations/${conversationId}`);
+        if (!response.ok) {
+            throw new Error('加载会话详情失败');
+        }
+
+        const data = await response.json();
+
+        // 更新系统提示词
+        if (data.conversation.system_prompt) {
+            setSystemPrompt(data.conversation.system_prompt);
+        }
+
+        // 清空并重新加载消息
+        elements.historyContainer.innerHTML = '';
+
+        if (data.messages && data.messages.length > 0) {
+            // 使用 Promise 并行加载所有音频
+            const messagePromises = data.messages.map(async msg => {
+                let audioData = null;
+                if (msg.audio_path) {
+                    try {
+                        // audio_path 格式: "data/audio/{conversation_id}/{filename}"
+                        // 提取 conversation_id 和 filename
+                        const pathParts = msg.audio_path.split('/');
+                        const filename = pathParts[pathParts.length - 1];
+                        const convId = pathParts[pathParts.length - 2];
+
+                        // 调用 API 获取音频 base64
+                        const audioResponse = await fetch(`/audio/${convId}/${filename}`);
+                        if (audioResponse.ok) {
+                            const audioJson = await audioResponse.json();
+                            audioData = audioJson.audio;
+                            console.log('[历史音频] 加载成功:', filename, '长度:', audioData?.length);
+                        } else {
+                            console.warn('[历史音频] 加载失败:', msg.audio_path);
+                        }
+                    } catch (e) {
+                        console.error('[历史音频] 加载异常:', e);
+                    }
+                }
+                return { msg, audioData };
+            });
+
+            // 等待所有音频加载完成
+            const messagesWithAudio = await Promise.all(messagePromises);
+
+            // 添加到历史记录
+            messagesWithAudio.forEach(({ msg, audioData }) => {
+                addMessageToHistory(msg.role, msg.content || '', audioData);
+            });
+
+            scrollToBottom();
+        } else {
+            // 显示空状态
+            elements.historyContainer.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-icon">
+                        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 1C10.3431 1 9 2.34315 9 4V12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12V4C15 2.34315 13.6569 1 12 1Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M19 10V12C19 15.866 15.866 19 12 19C8.13401 19 5 15.866 5 12V10H3V12C3 16.5352 6.39291 20.2886 10.75 20.8976V23H13.25V20.8976C17.6071 20.2886 21 16.5352 21 12V10H19Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <h3>开始语音对话</h3>
+                    <p>按住下方按钮开始说话，AI 会以语音回复</p>
+                </div>
+            `;
+        }
+    } catch (error) {
+        console.error('加载会话详情失败:', error);
+        showError('加载会话详情失败: ' + error.message);
+    }
+}
+
+/**
+ * 创建新会话
+ */
+async function createNewConversation() {
+    try {
+        const response = await fetch('/conversations', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                title: null, // 使用默认标题
+                system_prompt: state.systemPromptState.currentPrompt || null
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error('创建会话失败');
+        }
+
+        const newConversation = await response.json();
+
+        // 更新当前会话 ID
+        state.conversationState.currentConversationId = newConversation.id;
+
+        // 重新加载会话列表
+        await loadConversations();
+
+        // 清空消息显示
+        elements.historyContainer.innerHTML = `
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 1C10.3431 1 9 2.34315 9 4V12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12V4C15 2.34315 13.6569 1 12 1Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M19 10V12C19 15.866 15.866 19 12 19C8.13401 19 5 15.866 5 12V10H3V12C3 16.5352 6.39291 20.2886 10.75 20.8976V23H13.25V20.8976C17.6071 20.2886 21 16.5352 21 12V10H19Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <h3>开始语音对话</h3>
+                <p>按住下方按钮开始说话，AI 会以语音回复</p>
+            </div>
+        `;
+
+        // 移动端：关闭侧边栏
+        if (window.innerWidth <= 1024) {
+            closeSidebar();
+        }
+
+        showError('已创建新会话');
+    } catch (error) {
+        console.error('创建会话失败:', error);
+        showError('创建会话失败: ' + error.message);
+    }
+}
+
+/**
+ * 删除会话
+ */
+async function deleteConversation(conversationId) {
+    // 如果是当前会话，需要确认
+    if (conversationId === state.conversationState.currentConversationId) {
+        if (!confirm('确定要删除当前会话吗？')) {
+            return;
+        }
+    } else {
+        if (!confirm('确定要删除该会话吗？')) {
+            return;
+        }
+    }
+
+    try {
+        const response = await fetch(`/conversations/${conversationId}`, {
+            method: 'DELETE'
+        });
+
+        if (!response.ok) {
+            throw new Error('删除会话失败');
+        }
+
+        // 如果删除的是当前会话，需要切换到其他会话或创建新会话
+        if (conversationId === state.conversationState.currentConversationId) {
+            // 重新加载会话列表
+            await loadConversations();
+
+            // 检查是否还有其他会话
+            if (state.conversationState.conversations.length > 0) {
+                // 切换到第一个会话
+                await switchToConversation(state.conversationState.conversations[0].id);
+            } else {
+                // 没有会话了，创建新会话
+                await createNewConversation();
+            }
+        } else {
+            // 重新加载会话列表
+            await loadConversations();
+        }
+
+        showError('会话已删除');
+    } catch (error) {
+        console.error('删除会话失败:', error);
+        showError('删除会话失败: ' + error.message);
+    }
+}
+
+/**
+ * HTML 转义工具函数
+ */
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// ============== 系统提示词组件控制 ==============
+
+/**
+ * 初始化系统提示词组件
+ * 从 localStorage 加载保存的提示词，并更新 UI
+ */
+function initSystemPromptComponent() {
+    // 从 localStorage 加载保存的提示词
+    const savedPrompt = localStorage.getItem(state.systemPromptState.storageKey);
+    if (savedPrompt) {
+        state.systemPromptState.currentPrompt = savedPrompt;
+    }
+
+    // 同步到主输入框和设置面板
+    elements.mainSystemPrompt.value = state.systemPromptState.currentPrompt;
+    elements.systemPrompt.value = state.systemPromptState.currentPrompt;
+
+    // 更新显示
+    updatePromptDisplay();
+    updatePromptExpandedState();
+}
+
+/**
+ * 更新提示词显示（折叠状态的预览文本）
+ */
+function updatePromptDisplay() {
+    const prompt = state.systemPromptState.currentPrompt;
+    if (prompt && prompt.length > 0) {
+        // 截取前 50 个字符作为预览
+        const preview = prompt.length > 50 ? prompt.substring(0, 50) + '...' : prompt;
+        elements.systemPromptPreview.textContent = preview;
+    } else {
+        elements.systemPromptPreview.textContent = '点击设置提示词...';
+    }
+}
+
+/**
+ * 更新提示词展开/折叠状态
+ */
+function updatePromptExpandedState() {
+    if (state.systemPromptState.isExpanded) {
+        elements.systemPromptCollapsed.classList.add('hidden');
+        elements.systemPromptExpanded.classList.remove('hidden');
+    } else {
+        elements.systemPromptCollapsed.classList.remove('hidden');
+        elements.systemPromptExpanded.classList.add('hidden');
+    }
+}
+
+/**
+ * 展开提示词
+ */
+function expandPrompt() {
+    state.systemPromptState.isExpanded = true;
+    updatePromptExpandedState();
+}
+
+/**
+ * 折叠提示词
+ */
+function collapsePrompt() {
+    state.systemPromptState.isExpanded = false;
+    updatePromptExpandedState();
+}
+
+/**
+ * 应用提示词到当前会话
+ */
+function applyPrompt() {
+    const newPrompt = elements.mainSystemPrompt.value.trim();
+    state.systemPromptState.currentPrompt = newPrompt;
+
+    // 同步到设置面板
+    elements.systemPrompt.value = newPrompt;
+
+    // 保存到 localStorage
+    savePromptToStorage();
+
+    // 更新显示
+    updatePromptDisplay();
+
+    // 折叠组件
+    collapsePrompt();
+
+    // 显示确认提示
+    if (newPrompt) {
+        showError('系统提示词已更新');
+    } else {
+        showError('系统提示词已清空');
+    }
+}
+
+/**
+ * 提示词输入变化时的处理
+ * 自动保存到 localStorage（实时保存）
+ */
+function onPromptInputChange() {
+    const newValue = elements.mainSystemPrompt.value;
+    // 暂存到状态，但不要立即更新 currentPrompt
+    // currentPrompt 只在点击"确定"时更新
+    localStorage.setItem(state.systemPromptState.storageKey + '_draft', newValue);
+}
+
+/**
+ * 保存提示词到 localStorage
+ */
+function savePromptToStorage() {
+    localStorage.setItem(state.systemPromptState.storageKey, state.systemPromptState.currentPrompt);
+    // 清除草稿
+    localStorage.removeItem(state.systemPromptState.storageKey + '_draft');
+}
+
+/**
+ * 获取当前系统提示词
+ * @returns {string} 当前系统提示词
+ */
+function getCurrentSystemPrompt() {
+    return state.systemPromptState.currentPrompt || '';
+}
+
+/**
+ * 设置系统提示词（供切换会话时使用）
+ * @param {string} prompt - 要设置的提示词
+ */
+function setSystemPrompt(prompt) {
+    state.systemPromptState.currentPrompt = prompt || '';
+    elements.mainSystemPrompt.value = state.systemPromptState.currentPrompt;
+    elements.systemPrompt.value = state.systemPromptState.currentPrompt;
+    updatePromptDisplay();
+    savePromptToStorage();
 }
 
 // ============== 启动应用 ==============
