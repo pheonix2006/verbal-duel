@@ -24,6 +24,12 @@ from backend import database
 from backend.scenario import ScenarioManager, ScenarioGenerator, get_scenario_manager
 from backend.luna import LunaManager, get_luna_manager
 from backend.shadow_evaluator import get_shadow_evaluator, reset_shadow_evaluator
+from backend.report_generator import (
+    ReportGenerator,
+    get_report_generator,
+    reset_report_generator,
+    ReportTemplate,
+)
 
 # 配置日志（同时输出到控制台和文件）
 logging.basicConfig(
@@ -106,7 +112,8 @@ class ChatResponse(BaseModel):
     text: Optional[str] = None  # 响应文字
     user_transcript: Optional[str] = None  # 用户音频的转录文字
     format: str = "wav"  # 音频格式
-    error: Optional[str] = None  # 错误信息
+    error: Optional[str] = None
+    shadow_evaluation: Optional[dict] = None  # Shadow Evaluator 评估结果  # 错误信息
 
 
 class HistoryItem(BaseModel):
@@ -599,12 +606,30 @@ def scenario_chat(request: ScenarioChatRequest):
     if conv_id:
         manager.update_scenario(request.scenario_id, play_count=(scenario.play_count or 0) + 1)
 
+    # 调用 Shadow Evaluator 进行评估
+    shadow_evaluation = None
+    try:
+        evaluator = get_shadow_evaluator()
+        # 将场景转换为字典格式供评估器使用
+        scenario_dict = scenario.to_dict()
+        shadow_evaluation = evaluator.evaluate_conversation(
+            user_audio=wav_base64,  # 用户音频（WAV 格式的 base64）
+            user_transcript=user_transcript or "",  # 用户转录文本
+            npc_response=response_text or "",  # NPC 响应文本
+            scenario=scenario_dict
+        )
+        logger.debug(f"Shadow evaluation completed: xp_gained={shadow_evaluation.get('xp_gained', 0)}")
+    except Exception as e:
+        # Shadow Evaluator 失败不应该影响主流程
+        logger.warning(f"Shadow Evaluator evaluation failed: {e}")
+
     return ChatResponse(
         audio=response_audio,
         text=response_text,
         user_transcript=user_transcript,
         format="wav",
-        error=error
+        error=error,
+        shadow_evaluation=shadow_evaluation
     )
 
 
@@ -1067,6 +1092,148 @@ async def shadow_reset():
     return {
         "status": "success",
         "message": "Shadow Evaluator 已重置"
+    }
+
+
+# ============== 复盘报告 API ==============
+
+class ReportGenerateRequest(BaseModel):
+    """报告生成请求模型"""
+    conversation_id: str
+    scenario_id: Optional[str] = None
+    scenario_title: Optional[str] = None
+
+
+class ReportResponse(BaseModel):
+    """报告响应模型"""
+    conversation_id: str
+    scenario_title: str
+    created_at: str
+    duration_seconds: int
+    total_turns: int
+    overall_score: float
+    xp_gained: int
+    primary_goal_achieved: bool = False
+    secondary_goals_progress: Dict = {}
+    highlights: List[Dict] = []
+    improvements: List[Dict] = []
+    ghost_dialogs: List[Dict] = []
+    score_breakdown: Dict = {}
+
+
+# 报告存储（简单实现，后续可迁移到数据库）
+_report_cache: Dict[str, Dict] = {}
+
+
+@app.post("/api/reports/generate", response_model=ReportResponse)
+async def generate_report(request: ReportGenerateRequest):
+    """
+    生成复盘报告
+
+    基于对话历史和 Shadow Evaluator 分析结果生成完整的复盘报告。
+    报告包含：高光时刻、改进地图、幽灵对话、评分明细等。
+    """
+    conversation_id = request.conversation_id
+
+    # 获取会话信息
+    session = database.get_session()
+    try:
+        conversation = database.get_conversation(session, conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="会话不存在")
+
+        # 获取消息历史
+        messages = database.get_messages_by_conversation(session, conversation_id)
+
+        # 获取场景标题
+        scenario_title = request.scenario_title or conversation.title or "Unknown Scenario"
+
+        # 构建对话数据
+        conversation_data = {
+            "conversation_id": conversation_id,
+            "scenario_title": scenario_title,
+            "created_at": conversation.created_at.isoformat() if conversation.created_at else datetime.now().isoformat(),
+            "duration_seconds": 0,  # 需要根据消息时间计算
+            "messages": [],
+            "analyses": [],
+        }
+
+        # 转换消息格式
+        for msg in messages:
+            msg_dict = msg.to_dict()
+            msg_data = {
+                "role": msg.role,
+                "content": msg.content,
+                "analysis": {},  # 如果有存储的分析结果，可以在这里添加
+            }
+            conversation_data["messages"].append(msg_data)
+
+        # 计算持续时间
+        if messages:
+            first_time = messages[0].created_at
+            last_time = messages[-1].created_at
+            if first_time and last_time:
+                duration = (last_time - first_time).total_seconds()
+                conversation_data["duration_seconds"] = int(duration)
+
+        # 生成报告
+        generator = get_report_generator()
+        report = generator.generate_report(conversation_data)
+
+        # 缓存报告
+        _report_cache[conversation_id] = report.to_dict()
+
+        logger.info(f"生成报告成功: conversation_id={conversation_id}")
+
+        return ReportResponse(**report.to_dict())
+
+    finally:
+        session.close()
+
+
+@app.get("/api/reports/{conversation_id}", response_model=ReportResponse)
+async def get_report(conversation_id: str):
+    """
+    获取复盘报告
+
+    根据会话 ID 获取已生成的复盘报告。
+    如果报告尚未生成，会自动触发生成。
+    """
+    # 检查缓存
+    if conversation_id in _report_cache:
+        return ReportResponse(**_report_cache[conversation_id])
+
+    # 如果缓存中没有，自动生成
+    return await generate_report(ReportGenerateRequest(conversation_id=conversation_id))
+
+
+@app.delete("/api/reports/{conversation_id}")
+async def delete_report(conversation_id: str):
+    """
+    删除复盘报告
+
+    删除指定会话的复盘报告缓存。
+    """
+    if conversation_id in _report_cache:
+        del _report_cache[conversation_id]
+        return {"status": "success", "message": "报告已删除"}
+    else:
+        raise HTTPException(status_code=404, detail="报告不存在")
+
+
+@app.post("/api/reports/reset")
+async def reset_report_cache():
+    """
+    重置报告缓存
+
+    清除所有缓存的复盘报告。
+    """
+    global _report_cache
+    _report_cache = {}
+    reset_report_generator()
+    return {
+        "status": "success",
+        "message": "报告缓存已重置"
     }
 
 
