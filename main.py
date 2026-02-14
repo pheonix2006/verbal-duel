@@ -22,6 +22,8 @@ from backend.chat import get_chat_manager, reset_chat_manager
 from backend.audio import get_audio_processor
 from backend import database
 from backend.scenario import ScenarioManager, ScenarioGenerator, get_scenario_manager
+from backend.luna import LunaManager, get_luna_manager
+from backend.shadow_evaluator import get_shadow_evaluator, reset_shadow_evaluator
 
 # 配置日志（同时输出到控制台和文件）
 logging.basicConfig(
@@ -134,6 +136,44 @@ class ScenarioChatRequest(BaseModel):
     scenario_id: str
     system_prompt: Optional[str] = None
     audio_format: str = "webm"
+
+
+class NotebookEntryRequest(BaseModel):
+    """黑话本条目请求模型"""
+    phrase: str
+    meaning: str
+    context: str
+    tags: List[str] = []
+
+
+class LunaFeedbackRequest(BaseModel):
+    """Luna 反馈请求模型"""
+    question: str
+    conversation_context: Optional[str] = None
+
+
+class ShadowAnalysisRequest(BaseModel):
+    """Shadow Evaluator 分析请求模型"""
+    user_audio: Optional[str] = None  # base64 编码的音频（可选）
+    user_transcript: str  # 用户文字转录
+    npc_response: str  # NPC 响应
+    scenario_id: str  # 场景 ID
+    conversation_history: List[dict] = []  # 对话历史（可选）
+
+
+class ShadowObjectiveResponse(BaseModel):
+    """目标状态响应"""
+    primary: Optional[dict] = None
+    secondary: Optional[dict] = None
+    hidden: Optional[dict] = None
+
+
+class ShadowAnalysisResponse(BaseModel):
+    """Shadow Evaluator 分析响应模型"""
+    objectives: dict  # 目标进度
+    quality_metrics: dict  # 质量指标
+    feedback_hints: List[str]  # 反馈提示
+    xp_gained: int  # 获得经验
 
 
 # ============== 应用初始化 ==============
@@ -855,6 +895,182 @@ async def reload_config():
             detail=f"重新加载配置失败: {str(e)}"
         )
 
+
+# ============== Luna API ==============
+
+@app.get("/api/luna/state")
+async def get_luna_state():
+    """
+    获取用户状态
+
+    返回用户的经验值、等级、对话次数、连续学习天数等
+    """
+    manager = get_luna_manager()
+    state = manager.get_user_state()
+    return state.to_dict()
+
+
+@app.get("/api/luna/notebook")
+async def get_notebook():
+    """
+    获取黑话本
+
+    返回用户保存的所有地道表达
+    """
+    manager = get_luna_manager()
+    entries = manager.get_notebook_entries()
+    return [e.to_dict() for e in entries]
+
+
+@app.post("/api/luna/notebook")
+async def add_notebook_entry(request: NotebookEntryRequest):
+    """
+    添加黑话本条目
+
+    保存一个新的地道表达到用户的黑话本
+    """
+    manager = get_luna_manager()
+    entry = manager.add_notebook_entry(
+        phrase=request.phrase,
+        meaning=request.meaning,
+        context=request.context,
+        tags=request.tags
+    )
+    return entry.to_dict()
+
+
+@app.post("/api/luna/feedback")
+async def luna_feedback(request: LunaFeedbackRequest):
+    """
+    请求 Luna 反馈
+
+    Luna 使用用户的历史数据来提供个性化反馈
+    """
+    manager = get_luna_manager()
+    state = manager.get_user_state()
+    notebook = manager.get_notebook_entries()
+    mistakes = manager.get_mistakes()
+
+    # 构建上下文信息
+    context_info = []
+    if notebook:
+        context_info.append(f"已学会 {len(notebook)} 个地道表达")
+    if mistakes:
+        unresolved = sum(1 for m in mistakes if not m.resolved)
+        if unresolved > 0:
+            context_info.append(f"有 {unresolved} 个待改进的问题")
+
+    # 目前返回模拟反馈
+    # TODO: 集成 LLM 生成个性化反馈
+    response_text = f"嘿！让我看看你的数据..."
+    if context_info:
+        response_text += f" {', '.join(context_info)}。"
+    else:
+        response_text += " 你还没有太多练习记录，让我们开始吧！"
+
+    response_text += f" 关于「{request.question}」..."
+
+    if request.conversation_context:
+        response_text += f" 在 {request.conversation_context} 这个场景中，你做得不错！"
+
+    # 可以建议保存一个表达
+    saved_phrase = None
+    if notebook:
+        saved_phrase = f"对了，记得我们学过的「{notebook[0].phrase}」吗？"
+
+    return {
+        "response": response_text,
+        "saved_phrase": saved_phrase,
+        "user_stats": {
+            "xp": state.xp,
+            "level": state.level,
+            "total_conversations": state.total_conversations
+        }
+    }
+
+
+# ============== Shadow Evaluator API ==============
+
+@app.post("/api/shadow/analyze", response_model=ShadowAnalysisResponse)
+async def shadow_analyze(request: ShadowAnalysisRequest):
+    """
+    Shadow Evaluator 静默分析接口
+
+    分析用户对话表现，返回目标进度、质量指标和反馈提示。
+    Shadow Evaluator 在后台运行，不打扰用户的沉浸感。
+    """
+    # 获取场景数据
+    scenario_manager = get_scenario_manager()
+    scenario = scenario_manager.get_scenario(request.scenario_id)
+
+    if not scenario:
+        raise HTTPException(status_code=404, detail="场景不存在")
+
+    # 转换场景为字典格式
+    scenario_dict = scenario.to_dict()
+
+    # 获取 Shadow Evaluator
+    evaluator = get_shadow_evaluator()
+
+    # 执行评估
+    result = evaluator.evaluate_conversation(
+        user_audio=request.user_audio,
+        user_transcript=request.user_transcript,
+        npc_response=request.npc_response,
+        scenario=scenario_dict
+    )
+
+    return ShadowAnalysisResponse(
+        objectives=result["objectives"],
+        quality_metrics=result["quality_metrics"],
+        feedback_hints=result["feedback_hints"],
+        xp_gained=result["xp_gained"]
+    )
+
+
+@app.post("/api/shadow/quick-analyze")
+async def shadow_quick_analyze(
+    user_transcript: str,
+    npc_response: str
+):
+    """
+    Shadow Evaluator 快速分析接口
+
+    不需要场景 ID，提供简化的快速分析。
+    主要用于测试和演示。
+    """
+    evaluator = get_shadow_evaluator()
+
+    # 使用空场景进行快速分析
+    result = evaluator.evaluate_conversation(
+        user_audio=None,
+        user_transcript=user_transcript,
+        npc_response=npc_response,
+        scenario={}
+    )
+
+    return {
+        "quality_metrics": result["quality_metrics"],
+        "feedback_hints": result["feedback_hints"],
+        "xp_gained": result["xp_gained"]
+    }
+
+
+@app.post("/api/shadow/reset")
+async def shadow_reset():
+    """
+    重置 Shadow Evaluator
+
+    清除当前的 Shadow Evaluator 实例。
+    """
+    reset_shadow_evaluator()
+    return {
+        "status": "success",
+        "message": "Shadow Evaluator 已重置"
+    }
+
+
+# ============== 系统管理 API ==============
 
 @app.post("/reset-audio-processor")
 async def reset_audio_processor_endpoint():
