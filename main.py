@@ -1,6 +1,7 @@
 """
 FastAPI 主入口
-语音对话 Web 应用的 API 服务
+语音对话 Web 
+应用的 API 服务
 """
 
 import json
@@ -20,6 +21,7 @@ from backend.config import get_config, reset_config
 from backend.chat import get_chat_manager, reset_chat_manager
 from backend.audio import get_audio_processor
 from backend import database
+from backend.scenario import ScenarioManager, ScenarioGenerator, get_scenario_manager
 
 # 配置日志（同时输出到控制台和文件）
 logging.basicConfig(
@@ -100,6 +102,7 @@ class ChatResponse(BaseModel):
     """聊天响应模型"""
     audio: Optional[str] = None  # base64 编码的响应音频
     text: Optional[str] = None  # 响应文字
+    user_transcript: Optional[str] = None  # 用户音频的转录文字
     format: str = "wav"  # 音频格式
     error: Optional[str] = None  # 错误信息
 
@@ -118,7 +121,25 @@ class ExportData(BaseModel):
     total_messages: int
 
 
+class ScenarioGenerateRequest(BaseModel):
+    """场景生成请求"""
+    preference: str = ""
+    difficulty: str = "intermediate"
+    scenario_type: str = "daily"
+
+
+class ScenarioChatRequest(BaseModel):
+    """场景对话请求"""
+    audio_base64: str
+    scenario_id: str
+    system_prompt: Optional[str] = None
+    audio_format: str = "webm"
+
+
 # ============== 应用初始化 ==============
+
+# 场景管理器单例
+_scenario_generator: Optional[ScenarioGenerator] = None
 
 app = FastAPI(
     title="Voice Chat",
@@ -152,6 +173,21 @@ def get_model_info() -> Dict:
     }
 
 
+def get_scenario_generator() -> ScenarioGenerator:
+    """获取场景生成器实例"""
+    global _scenario_generator
+    if _scenario_generator is None:
+        config = get_config()
+        # 读取场景生成模型配置（默认使用 Minimax 更快）
+        scenario_model = getattr(config, 'scenario_model', None)
+        _scenario_generator = ScenarioGenerator(
+            api_key=config.openrouter_api_key,
+            base_url=config.openrouter_base_url,
+            scenario_model=scenario_model
+        )
+    return _scenario_generator
+
+
 # ============== 路由定义 ==============
 
 @app.get("/favicon.ico")
@@ -174,7 +210,15 @@ async def root():
     index_path = STATIC_DIR / "index.html"
     if index_path.exists():
         with open(index_path, "r", encoding="utf-8") as f:
-            return f.read()
+            content = f.read()
+
+        # 添加版本号参数防止缓存
+        import time
+        version = int(time.time())
+        content = content.replace("/static/style.css", f"/static/style.css?v={version}")
+        content = content.replace("/static/app.js", f"/static/app.js?v={version}")
+
+        return content
 
     return """
     <html>
@@ -182,6 +226,33 @@ async def root():
         <body>
             <h1>Voice Chat</h1>
             <p>前端文件未找到，请检查 static/index.html 是否存在。</p>
+        </body>
+    </html>
+    """
+
+
+@app.get("/lobby", response_class=HTMLResponse)
+async def lobby():
+    """口语练习大厅页面"""
+    lobby_path = STATIC_DIR / "lobby.html"
+    if lobby_path.exists():
+        with open(lobby_path, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        # 添加版本号参数防止缓存
+        import time
+        version = int(time.time())
+        content = content.replace("/static/style.css", f"/static/style.css?v={version}")
+        content = content.replace("/static/lobby.js", f"/static/lobby.js?v={version}")
+
+        return content
+
+    return """
+    <html>
+        <head><title>Lobby</title></head>
+        <body>
+            <h1>Lobby</h1>
+            <p>前端文件未找到，请检查 static/lobby.html 是否存在。</p>
         </body>
     </html>
     """
@@ -227,12 +298,14 @@ async def chat(request: ChatRequest):
     write_debug(f"[DEBUG /chat] 转换成功，WAV base64 长度: {len(wav_base64)} 字符")
 
     # 调用聊天 API
+    # 注意：音频已转换为 WAV 格式，所以 audio_format 必须是 "wav"
     write_debug("[DEBUG /chat] 调用 chat_manager.chat...")
-    response_audio, response_text, error, conversation_id = chat_manager.chat(
+    response_audio, response_text, error, conversation_id, user_transcript = chat_manager.chat(
         wav_base64,
         request.system_prompt,
         request.conversation_id,
-        save_audio=True  # 启用音频文件保存
+        save_audio=True,  # 启用音频文件保存
+        audio_format="wav"  # 传入转换后的格式
     )
 
     if error:
@@ -250,6 +323,7 @@ async def chat(request: ChatRequest):
     return ChatResponse(
         audio=response_audio,
         text=response_text,
+        user_transcript=user_transcript,
         format="wav"
     )
 
@@ -284,6 +358,214 @@ async def clear_history():
         "status": "success",
         "message": "对话历史已清空"
     }
+
+
+# ============== 场景 API 端点 ==============
+
+@app.get("/api/scenarios")
+def list_scenarios():
+    """列出所有场景"""
+    manager = get_scenario_manager()
+    scenarios = manager.list_scenarios()
+    return [s.to_dict() for s in scenarios]
+
+
+@app.get("/api/scenarios/{scenario_id}")
+def get_scenario_endpoint(scenario_id: str):
+    """获取单个场景"""
+    manager = get_scenario_manager()
+    scenario = manager.get_scenario(scenario_id)
+    if not scenario:
+        raise HTTPException(status_code=404, detail="场景不存在")
+    return scenario.to_dict()
+
+
+@app.post("/api/scenarios/generate")
+def generate_scenario(request: ScenarioGenerateRequest):
+    """生成新场景"""
+    try:
+        generator = get_scenario_generator()
+        manager = get_scenario_manager()
+
+        scenario = generator.generate(
+            user_preference=request.preference,
+            difficulty=request.difficulty,
+            scenario_type=request.scenario_type
+        )
+
+        # 保存到场景库
+        manager._scenarios[scenario.scenario_id] = scenario
+        manager._save_scenarios()
+
+        return scenario.to_dict()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/api/scenarios/{scenario_id}")
+def delete_scenario_endpoint(scenario_id: str):
+    """删除场景"""
+    manager = get_scenario_manager()
+    success = manager.delete_scenario(scenario_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="场景不存在")
+    return {"success": True}
+
+
+@app.post("/api/scenario-chat")
+def scenario_chat(request: ScenarioChatRequest):
+    """场景对话（使用场景设定的 NPC 角色）"""
+    manager = get_scenario_manager()
+    scenario = manager.get_scenario(request.scenario_id)
+
+    if not scenario:
+        raise HTTPException(status_code=404, detail="场景不存在")
+
+    # 构建场景特定的系统提示词
+    # 基础部分
+    prompt_parts = [f"""你现在要扮演一个角色进行英语对话练习。
+
+【场景设定】
+{scenario.setting}"""]
+
+    # 场景氛围（可选）
+    if scenario.atmosphere:
+        prompt_parts.append(f"""
+【场景氛围】
+{scenario.atmosphere}""")
+
+    # NPC 角色信息
+    prompt_parts.append(f"""
+【你扮演的角色】
+姓名：{scenario.npc_name}
+角色：{scenario.npc_role}
+性格：{scenario.npc_personality}
+说话风格：{scenario.npc_speech_style}
+隐藏动机：{scenario.npc_hidden_motive}""")
+
+    # 玩家信息
+    prompt_parts.append(f"""
+【对话者（用户）】
+角色：{scenario.player_role}
+背景：{scenario.player_background}""")
+
+    # 玩家约束（可选）
+    if scenario.player_constraints:
+        constraints_text = "\n".join(f"- {c}" for c in scenario.player_constraints)
+        prompt_parts.append(f"""
+【玩家约束】
+{constraints_text}""")
+
+    # 目标系统（给 AI 的上帝视角）
+    objectives_parts = []
+    if scenario.primary_goal:
+        obj_text = f"主要目标：{scenario.primary_goal}"
+        if scenario.primary_success_criteria:
+            obj_text += f"\n成功标准：{scenario.primary_success_criteria}"
+        objectives_parts.append(obj_text)
+
+    if scenario.secondary_goals:
+        secondary_text = "\n".join(
+            f"- {g.get('description', g.get('id', '未知目标'))}"
+            for g in scenario.secondary_goals
+        )
+        objectives_parts.append(f"次要挑战目标：\n{secondary_text}")
+
+    if objectives_parts:
+        prompt_parts.append(f"""
+【用户的目标（你知道，但不要直接告诉用户）】
+{chr(10).join(objectives_parts)}""")
+
+    # 隐藏目标（特殊处理：AI 知道但绝不能透露）
+    if scenario.hidden_goal:
+        hidden_desc = scenario.hidden_goal.get('description', '')
+        hidden_trigger = scenario.hidden_goal.get('trigger', '')
+        prompt_parts.append(f"""
+【隐藏目标（绝对机密 - 永远不要直接告诉用户）】
+{hidden_desc}
+触发条件：{hidden_trigger}
+注意：只有当用户自然地触发展示出相关行为时，你可以通过 NPC 的反应（如微笑、放松语气）来暗示进展，但绝不能明说。""")
+
+    # 词汇补给包（AI 的知识储备）
+    if scenario.vocab_booster:
+        vocab_items = []
+        for item in scenario.vocab_booster:
+            word = item.get('word', item.get('phrase', ''))
+            meaning = item.get('meaning', item.get('context', item.get('usage', '')))
+            example = item.get('example', '')
+            if word:
+                vocab_line = f"- {word}: {meaning}"
+                if example:
+                    vocab_line += f"\n  例: {example}"
+                vocab_items.append(vocab_line)
+        if vocab_items:
+            prompt_parts.append(f"""
+【词汇补给包（你的知识储备，可在对话中自然使用）】
+{chr(10).join(vocab_items)}""")
+
+    # 文化背景提示（AI 的文化知识）
+    if scenario.cultural_notes:
+        cultural_text = "\n".join(f"- {note}" for note in scenario.cultural_notes)
+        prompt_parts.append(f"""
+【文化背景（你的文化知识储备）】
+{cultural_text}""")
+
+    # 开场白和规则
+    prompt_parts.append(f"""
+【开场白】
+请以这句话开始对话："{scenario.npc_opening_line}"
+
+【重要规则】
+1. 始终保持角色，不要跳出角色
+2. 用自然、地道的英语对话
+3. 根据用户的回答自然回应
+4. 适当引导对话，但不要过于主动
+5. 如果用户表达不清楚，可以礼貌地请他们澄清
+6. 根据场景氛围调整你的语气和态度
+7. 如果用户在向目标努力，可以给予自然的回应，但不要让目标达成得太容易""")
+
+    # 附加的系统提示
+    if request.system_prompt:
+        prompt_parts.append(f"\n{request.system_prompt}")
+
+    scenario_prompt = "".join(prompt_parts)
+
+    # 使用现有的 ChatManager
+    chat_manager = get_chat_manager()
+    audio_processor = get_audio_processor()
+
+    # 验证并转换音频格式
+    if not audio_processor.validate_audio_data(request.audio_base64):
+        return ChatResponse(error="无效的音频数据")
+
+    # 转换音频格式 (webm -> wav)
+    wav_base64 = audio_processor.process_input_audio(
+        request.audio_base64,
+        request.audio_format
+    )
+
+    if not wav_base64:
+        return ChatResponse(error="音频格式转换失败，请确保已安装 ffmpeg")
+
+    # 调用聊天 API
+    response_audio, response_text, error, conv_id, user_transcript = chat_manager.chat(
+        wav_base64,
+        system_prompt=scenario_prompt,
+        save_audio=True,
+        audio_format="wav"
+    )
+
+    # 更新场景游玩次数
+    if conv_id:
+        manager.update_scenario(request.scenario_id, play_count=(scenario.play_count or 0) + 1)
+
+    return ChatResponse(
+        audio=response_audio,
+        text=response_text,
+        user_transcript=user_transcript,
+        format="wav",
+        error=error
+    )
 
 
 # ============== 会话管理端点 ==============
