@@ -795,13 +795,20 @@ class ShadowEvaluator:
                 - quality_metrics: 质量指标
                 - feedback_hints: 反馈提示
                 - xp_gained: 获得经验
+                - hud_feedback: HUD 微光提示数据
         """
         # 初始化结果
         result = {
             "objectives": {},
             "quality_metrics": {},
             "feedback_hints": [],
-            "xp_gained": 0
+            "xp_gained": 0,
+            "hud_feedback": {
+                "positive_feedback": [],
+                "corrections": [],
+                "cheat_sheet_updates": [],
+                "xp_gained": 0
+            }
         }
 
         total_xp = self.XP_BASE
@@ -829,6 +836,14 @@ class ShadowEvaluator:
             result["feedback_hints"].append(
                 f"Native-like expression used! +{len(text_analysis.native_expressions) * self.XP_NATIVE_EXPRESSION} XP"
             )
+            # 添加 HUD 正向反馈
+            for expr in text_analysis.native_expressions:
+                result["hud_feedback"]["positive_feedback"].append({
+                    "type": "native_expression",
+                    "message": "Native-like Choice!",
+                    "details": {"expression": expr},
+                    "xp_bonus": self.XP_NATIVE_EXPRESSION
+                })
 
         # 3. 目标追踪
         objectives = {}
@@ -840,6 +855,12 @@ class ShadowEvaluator:
         objectives["primary"] = primary_status.to_dict()
         if primary_status.achieved:
             total_xp += self.XP_PRIMARY_GOAL
+            result["hud_feedback"]["positive_feedback"].append({
+                "type": "goal_achieved",
+                "message": "Primary Goal Achieved!",
+                "details": {"goal": scenario.get("primary_goal", "")},
+                "xp_bonus": self.XP_PRIMARY_GOAL
+            })
 
         # 次要目标
         secondary_goals = scenario.get('secondary_goals', [])
@@ -850,6 +871,12 @@ class ShadowEvaluator:
             if status.achieved:
                 secondary_achieved += 1
                 total_xp += self.XP_SECONDARY_GOAL
+                result["hud_feedback"]["positive_feedback"].append({
+                    "type": "secondary_goal",
+                    "message": "Bonus Goal Complete!",
+                    "details": {"goal": goal.get("description", "")},
+                    "xp_bonus": self.XP_SECONDARY_GOAL
+                })
 
         # 隐藏目标
         hidden_goal = scenario.get('hidden_goal')
@@ -858,6 +885,12 @@ class ShadowEvaluator:
             objectives["hidden"] = status.to_dict()
             if status.achieved:
                 total_xp += self.XP_HIDDEN_GOAL
+                result["hud_feedback"]["positive_feedback"].append({
+                    "type": "hidden_goal",
+                    "message": "Secret Achievement!",
+                    "details": {"goal": hidden_goal.get("description", "")},
+                    "xp_bonus": self.XP_HIDDEN_GOAL
+                })
 
         result["objectives"] = objectives
 
@@ -869,8 +902,27 @@ class ShadowEvaluator:
         )
         result["feedback_hints"].extend(hints)
 
-        # 5. 设置经验值
+        # 5. 生成 HUD 纠正提示
+        if text_analysis.grammar_score < 0.7:
+            result["hud_feedback"]["corrections"].append({
+                "type": "grammar",
+                "original": user_transcript,
+                "suggestion": "Consider reviewing grammar for clearer expression.",
+                "explanation": f"Grammar score: {text_analysis.grammar_score:.0%}"
+            })
+            result["hud_feedback"]["cheat_sheet_updates"].append(
+                "Grammar tip: Review sentence structure for clearer communication."
+            )
+
+        # 复杂度建议
+        if text_analysis.complexity_level == "simple":
+            result["hud_feedback"]["cheat_sheet_updates"].append(
+                "Challenge: Try using more complex sentence structures!"
+            )
+
+        # 6. 设置经验值
         result["xp_gained"] = total_xp
+        result["hud_feedback"]["xp_gained"] = total_xp
 
         return result
 

@@ -3,6 +3,11 @@
  * 处理录音、API 调用和 UI 更新
  */
 
+// ============== 场景模式检测 ==============
+const urlParams = new URLSearchParams(window.location.search);
+const isPracticeMode = urlParams.get('mode') === 'practice';
+let currentScenario = null;
+
 // ============== 应用状态 ==============
 const state = {
     isRecording: false,
@@ -80,6 +85,11 @@ async function init() {
 
         // 初始化系统提示词组件
         initSystemPromptComponent();
+
+        // 检查场景模式
+        if (isPracticeMode) {
+            await loadScenario();
+        }
 
         // 加载会话列表
         await loadConversations();
@@ -420,8 +430,12 @@ async function processRecording() {
         // 转换为 base64
         const base64Audio = await blobToBase64(audioBlob);
 
-        // 发送到服务器
-        await sendChatRequest(base64Audio);
+        // 根据模式选择发送方式
+        if (isPracticeMode && currentScenario) {
+            await sendAudioForScenario(base64Audio);
+        } else {
+            await sendChatRequest(base64Audio);
+        }
     } catch (error) {
         console.error('处理录音失败:', error);
         showError('处理录音失败: ' + error.message);
@@ -434,10 +448,6 @@ async function processRecording() {
 // ============== 发送聊天请求 ==============
 async function sendChatRequest(base64Audio) {
     try {
-        // 添加用户消息到历史
-        addMessageToHistory('user', '（语音消息）', null);
-        scrollToBottom();
-
         const requestBody = {
             audio: base64Audio,
             format: 'webm'
@@ -471,6 +481,11 @@ async function sendChatRequest(base64Audio) {
         if (data.error) {
             throw new Error(data.error);
         }
+
+        // 使用 user_transcript 显示用户消息，fallback 到 "（语音消息）"
+        const userMessage = data.user_transcript || '（语音消息）';
+        addMessageToHistory('user', userMessage, null);
+        scrollToBottom();
 
         // 检查是否有有效的音频数据
         // 注意: 空字符串、null、undefined 都被视为无效
@@ -1719,3 +1734,330 @@ function setSystemPrompt(prompt) {
 
 // ============== 启动应用 ==============
 document.addEventListener('DOMContentLoaded', init);
+
+// ============== 场景模式功能 ==============
+
+/**
+ * 加载场景信息
+ */
+async function loadScenario() {
+    const scenarioData = sessionStorage.getItem('practiceScenario');
+    if (scenarioData) {
+        currentScenario = JSON.parse(scenarioData);
+        displayScenarioBriefing(currentScenario);
+    }
+}
+
+/**
+ * 显示场景简报
+ * @param {Object} scenario - 场景数据
+ */
+function displayScenarioBriefing(scenario) {
+    // 调试：打印场景数据格式
+    console.log('[场景简报] 场景数据:', scenario);
+    console.log('[场景简报] vocab_booster 类型:', typeof scenario.vocab_booster);
+    console.log('[场景简报] vocab_booster 内容:', scenario.vocab_booster);
+    if (scenario.vocab_booster && scenario.vocab_booster.length > 0) {
+        console.log('[场景简报] vocab_booster[0] 类型:', typeof scenario.vocab_booster[0]);
+        console.log('[场景简报] vocab_booster[0] 内容:', scenario.vocab_booster[0]);
+    }
+
+    // 在界面上显示场景信息
+    const briefingHtml = `
+        <div class="scenario-briefing">
+            <h3>${scenario.title}</h3>
+            <p class="briefing-setting">${scenario.setting}</p>
+            <div class="briefing-roles">
+                <div class="briefing-npc">
+                    <strong>NPC:</strong> ${scenario.npc_name} (${scenario.npc_role})
+                </div>
+                <div class="briefing-player">
+                    <strong>你扮演:</strong> ${scenario.player_role}
+                </div>
+            </div>
+            <div class="briefing-goal">
+                <strong>目标:</strong> ${scenario.primary_goal}
+            </div>
+            ${scenario.vocab_booster?.length > 0 ? `
+                <div class="briefing-vocab">
+                    <strong>词汇补给:</strong>
+                    ${scenario.vocab_booster.map(v => {
+                        // 兼容多种格式：字符串、对象数组（可能有 word 或其他属性）
+                        let word;
+                        if (typeof v === 'string') {
+                            word = v;
+                        } else if (v && typeof v === 'object') {
+                            // 优先使用 word 属性，fallback 到其他可能的属性
+                            word = v.word || v.term || v.vocabulary || v.name || JSON.stringify(v);
+                        } else {
+                            console.warn('[vocab_booster] 未知的词汇格式:', v);
+                            word = String(v);
+                        }
+                        return `<span class="vocab-tag">${escapeHtml(word)}</span>`;
+                    }).join('')}
+                </div>
+            ` : ''}
+            <div class="briefing-luna">
+                <strong>Luna:</strong> ${scenario.luna_briefing}
+            </div>
+        </div>
+    `;
+
+    // 插入到对话区域顶部
+    const container = document.getElementById('historyContainer');
+    if (container) {
+        container.insertAdjacentHTML('afterbegin', briefingHtml);
+    }
+}
+
+/**
+ * 发送场景对话请求
+ * @param {string} audioBase64 - base64 编码的音频数据
+ */
+async function sendAudioForScenario(audioBase64) {
+    if (!currentScenario) {
+        showError('场景信息丢失，请重新开始');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/scenario-chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                audio_base64: audioBase64,
+                scenario_id: currentScenario.scenario_id,
+                audio_format: 'webm'
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`请求失败: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data.error) {
+            throw new Error(data.error);
+        }
+
+        // 使用 user_transcript 显示用户消息，fallback 到 "（语音消息）"
+        const userMessage = data.user_transcript || '（语音消息）';
+        addMessageToHistory('user', userMessage, null);
+        scrollToBottom();
+
+        // 检查是否有有效的音频数据
+        const hasValidAudio = data.audio && typeof data.audio === 'string' && data.audio.length > 0;
+
+        // 添加 AI 回复到历史
+        addMessageToHistory('assistant', data.text || '（语音回复）', hasValidAudio ? data.audio : null);
+        scrollToBottom();
+
+        // 处理 Shadow Evaluator 的 HUD 反馈
+        if (data.shadow_evaluation) {
+            handleHUDFeedback(data.shadow_evaluation);
+        }
+
+    } catch (error) {
+        console.error('场景对话请求失败:', error);
+        showError('请求失败: ' + error.message);
+    }
+}
+
+// ============== HUD 微光提示系统 ==============
+
+/**
+ * HUD 状态管理
+ */
+const hudState = {
+    xpTotal: 0,
+    cheatSheetItems: [],
+    activePopups: []
+};
+
+/**
+ * 处理 HUD 反馈
+ * @param {Object} shadowEval - Shadow Evaluator 返回的评估数据
+ */
+function handleHUDFeedback(shadowEval) {
+    // 获取 HUD 反馈数据
+    const hudFeedback = shadowEval.hud_feedback || {};
+    const xpGained = hudFeedback.xp_gained || shadowEval.xp_gained || 0;
+
+    // 更新总经验值
+    if (xpGained > 0) {
+        hudState.xpTotal += xpGained;
+        updateXPDisplay(hudState.xpTotal);
+    }
+
+    // 处理正向反馈（地道表达、目标达成等）
+    const positiveFeedback = hudFeedback.positive_feedback || [];
+    positiveFeedback.forEach((feedback, index) => {
+        // 延迟显示，避免同时弹出多个
+        setTimeout(() => {
+            showPositiveFeedback(feedback);
+        }, index * 800);
+    });
+
+    // 处理纠正提示（静默更新 Cheat Sheet）
+    const corrections = hudFeedback.corrections || [];
+    corrections.forEach(correction => {
+        updateCheatSheet(correction);
+    });
+
+    // 处理 Cheat Sheet 静默更新
+    const cheatSheetUpdates = hudFeedback.cheat_sheet_updates || [];
+    cheatSheetUpdates.forEach(update => {
+        addCheatSheetItem(update);
+    });
+}
+
+/**
+ * 显示正向反馈气泡（右上角微光提示）
+ * @param {Object} feedback - 正向反馈数据
+ */
+function showPositiveFeedback(feedback) {
+    // 获取或创建 HUD 容器
+    let hudContainer = document.getElementById('hudContainer');
+    if (!hudContainer) {
+        hudContainer = createHUDContainer();
+    }
+
+    // 创建反馈气泡
+    const bubble = document.createElement('div');
+    bubble.className = 'hud-positive-bubble';
+    bubble.innerHTML = `
+        <div class="hud-bubble-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="currentColor"/>
+            </svg>
+        </div>
+        <div class="hud-bubble-content">
+            <span class="hud-bubble-message">${escapeHtml(feedback.message)}</span>
+            ${feedback.xp_bonus ? `<span class="hud-bubble-xp">+${feedback.xp_bonus} XP</span>` : ''}
+        </div>
+    `;
+
+    hudContainer.appendChild(bubble);
+
+    // 触发动画
+    requestAnimationFrame(() => {
+        bubble.classList.add('show');
+    });
+
+    // 3 秒后淡出
+    setTimeout(() => {
+        bubble.classList.add('fade-out');
+        setTimeout(() => {
+            bubble.remove();
+        }, 500);
+    }, 3000);
+}
+
+/**
+ * 创建 HUD 容器
+ * @returns {HTMLElement} HUD 容器元素
+ */
+function createHUDContainer() {
+    const container = document.createElement('div');
+    container.id = 'hudContainer';
+    container.className = 'hud-container';
+    document.body.appendChild(container);
+    return container;
+}
+
+/**
+ * 更新经验值显示
+ * @param {number} totalXP - 总经验值
+ */
+function updateXPDisplay(totalXP) {
+    // 查找或创建 XP 显示元素
+    let xpDisplay = document.getElementById('xpDisplay');
+    if (!xpDisplay) {
+        xpDisplay = document.createElement('div');
+        xpDisplay.id = 'xpDisplay';
+        xpDisplay.className = 'xp-display';
+        // 添加到顶部栏
+        const topBar = document.querySelector('.top-bar');
+        if (topBar) {
+            topBar.appendChild(xpDisplay);
+        }
+    }
+
+    xpDisplay.innerHTML = `
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="currentColor"/>
+        </svg>
+        <span>${totalXP} XP</span>
+    `;
+    xpDisplay.classList.add('updated');
+    setTimeout(() => xpDisplay.classList.remove('updated'), 1000);
+}
+
+/**
+ * 静默更新 Cheat Sheet（不打断对话流）
+ * @param {Object} correction - 纠正提示数据
+ */
+function updateCheatSheet(correction) {
+    // 添加到 Cheat Sheet 列表
+    hudState.cheatSheetItems.push({
+        type: correction.type,
+        original: correction.original,
+        suggestion: correction.suggestion,
+        explanation: correction.explanation,
+        timestamp: Date.now()
+    });
+
+    // 如果 Cheat Sheet 面板存在，静默更新
+    let cheatSheet = document.getElementById('cheatSheet');
+    if (!cheatSheet) {
+        return; // 用户没有打开 Cheat Sheet，不创建
+    }
+
+    // 添加新条目（静默，不弹窗）
+    const item = document.createElement('div');
+    item.className = 'cheat-sheet-item new';
+    item.innerHTML = `
+        <div class="cheat-sheet-type">${escapeHtml(correction.type)}</div>
+        <div class="cheat-sheet-original">${escapeHtml(correction.original)}</div>
+        <div class="cheat-sheet-suggestion">${escapeHtml(correction.suggestion)}</div>
+        ${correction.explanation ? `<div class="cheat-sheet-explanation">${escapeHtml(correction.explanation)}</div>` : ''}
+    `;
+
+    const content = cheatSheet.querySelector('.cheat-sheet-content');
+    if (content) {
+        content.insertBefore(item, content.firstChild);
+        // 3 秒后移除 "new" 类
+        setTimeout(() => item.classList.remove('new'), 3000);
+    }
+}
+
+/**
+ * 添加 Cheat Sheet 提示条目
+ * @param {string} tip - 提示文本
+ */
+function addCheatSheetItem(tip) {
+    hudState.cheatSheetItems.push({
+        type: 'tip',
+        tip: tip,
+        timestamp: Date.now()
+    });
+
+    let cheatSheet = document.getElementById('cheatSheet');
+    if (!cheatSheet) {
+        return;
+    }
+
+    const item = document.createElement('div');
+    item.className = 'cheat-sheet-item tip new';
+    item.innerHTML = `
+        <div class="cheat-sheet-type">Tip</div>
+        <div class="cheat-sheet-tip">${escapeHtml(tip)}</div>
+    `;
+
+    const content = cheatSheet.querySelector('.cheat-sheet-content');
+    if (content) {
+        content.insertBefore(item, content.firstChild);
+        setTimeout(() => item.classList.remove('new'), 3000);
+    }
+}

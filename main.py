@@ -183,6 +183,44 @@ class ShadowAnalysisResponse(BaseModel):
     xp_gained: int  # 获得经验
 
 
+class HUDPositiveFeedback(BaseModel):
+    """HUD 正向反馈（地道表达、优秀表现等）"""
+    type: str  # "native_expression", "goal_progress", "excellent_pronunciation"
+    message: str  # 显示给用户的消息
+    details: Optional[dict] = None  # 额外详情
+    xp_bonus: int = 0  # 经验奖励
+
+
+class HUDCorrection(BaseModel):
+    """HUD 纠正提示（语法错误、更好的表达方式）"""
+    type: str  # "grammar", "vocabulary", "pronunciation"
+    original: str  # 原始表达
+    suggestion: str  # 建议表达
+    explanation: Optional[str] = None  # 解释说明
+
+
+class HUDFeedback(BaseModel):
+    """HUD 反馈集合"""
+    positive_feedback: List[HUDPositiveFeedback] = []
+    corrections: List[HUDCorrection] = []
+    cheat_sheet_updates: List[str] = []  # Cheat Sheet 静默更新
+    xp_gained: int = 0
+
+
+class ShadowFeedbackRequest(BaseModel):
+    """Shadow Evaluator 实时反馈请求"""
+    scenario_id: str
+    user_transcript: str
+    npc_response: str
+    session_context: Optional[dict] = None  # 会话上下文（如轮次、历史等）
+
+
+class ShadowFeedbackResponse(BaseModel):
+    """Shadow Evaluator 实时反馈响应"""
+    hud_feedback: HUDFeedback
+    objectives_progress: dict = {}  # 目标进度（给前端显示进度条）
+
+
 # ============== 应用初始化 ==============
 
 # 场景管理器单例
@@ -1079,6 +1117,93 @@ async def shadow_quick_analyze(
         "feedback_hints": result["feedback_hints"],
         "xp_gained": result["xp_gained"]
     }
+
+
+@app.post("/api/shadow/feedback", response_model=ShadowFeedbackResponse)
+async def shadow_feedback(request: ShadowFeedbackRequest):
+    """
+    Shadow Evaluator 实时 HUD 反馈接口
+
+    在用户对话过程中，后台静默分析用户表现，返回 HUD 微光提示：
+    - 正向反馈：地道表达、目标进展等
+    - 纠正提示：语法错误、更好的表达方式（静默更新 Cheat Sheet）
+    - 经验值奖励
+    """
+    evaluator = get_shadow_evaluator()
+    manager = get_scenario_manager()
+    scenario = manager.get_scenario(request.scenario_id)
+
+    # 获取场景数据
+    scenario_dict = scenario.to_dict() if scenario else {}
+
+    # 调用 Shadow Evaluator 进行评估
+    result = evaluator.evaluate_conversation(
+        user_audio=None,  # 反馈端点不需要音频分析
+        user_transcript=request.user_transcript,
+        npc_response=request.npc_response,
+        scenario=scenario_dict
+    )
+
+    # 构建 HUD 反馈
+    hud_feedback = HUDFeedback(
+        positive_feedback=[],
+        corrections=[],
+        cheat_sheet_updates=[],
+        xp_gained=result.get("xp_gained", 0)
+    )
+
+    # 从 feedback_hints 中提取正向反馈
+    for hint in result.get("feedback_hints", []):
+        if "Native-like" in hint or "native" in hint.lower():
+            # 提取地道表达奖励
+            hud_feedback.positive_feedback.append(HUDPositiveFeedback(
+                type="native_expression",
+                message="Native-like Choice!",
+                details={"hint": hint},
+                xp_bonus=5
+            ))
+        elif "goal" in hint.lower() or "achieved" in hint.lower():
+            hud_feedback.positive_feedback.append(HUDPositiveFeedback(
+                type="goal_progress",
+                message="Goal Progress!",
+                details={"hint": hint},
+                xp_bonus=10
+            ))
+
+    # 从质量指标中生成纠正提示
+    quality = result.get("quality_metrics", {})
+    grammar_score = quality.get("grammar_score", 1.0)
+    if grammar_score < 0.7:
+        hud_feedback.corrections.append(HUDCorrection(
+            type="grammar",
+            original=request.user_transcript,
+            suggestion="Consider reviewing grammar for clearer expression.",
+            explanation="Grammar score is below optimal."
+        ))
+        # 静默更新 Cheat Sheet
+        hud_feedback.cheat_sheet_updates.append(
+            "Grammar tip: Review sentence structure for clearer communication."
+        )
+
+    # 检查复杂度，如果太简单则建议挑战
+    complexity = quality.get("complexity_level", "intermediate")
+    if complexity == "simple":
+        hud_feedback.cheat_sheet_updates.append(
+            "Tip: Try using more complex sentence structures!"
+        )
+
+    # 构建目标进度
+    objectives_progress = {}
+    for obj_id, obj_data in result.get("objectives", {}).items():
+        objectives_progress[obj_id] = {
+            "achieved": obj_data.get("achieved", False),
+            "progress": obj_data.get("progress", 0.0)
+        }
+
+    return ShadowFeedbackResponse(
+        hud_feedback=hud_feedback,
+        objectives_progress=objectives_progress
+    )
 
 
 @app.post("/api/shadow/reset")
