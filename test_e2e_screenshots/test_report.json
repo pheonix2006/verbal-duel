@@ -1,0 +1,108 @@
+{
+  "test_results": {
+    "lobby_access": true,
+    "draw_scenario": true,
+    "scenario_card_display": true,
+    "start_practice": true,
+    "url_redirect": true,
+    "scenario_brief_display": true,
+    "scenario_in_session": true
+  },
+  "scenario_data": {
+    "scenario_id": "aeeb37fe-f77f-4a05-9610-8635520f244e",
+    "title": "The Coffee Shop Debate",
+    "setting": "It's a rainy afternoon at a cozy coffee shop in downtown Seattle, with a warm and inviting atmosphere. The sound of rain tapping against the window creates a soothing backdrop as people enjoy their drinks and engage in quiet conversations.",
+    "npc_name": "Henry",
+    "npc_role": "Barista/Student",
+    "npc_personality": "Friendly but opinionated, enjoys discussing current events.",
+    "npc_hidden_motive": "Henry wants to challenge the player's views to make them think critically about societal issues.",
+    "npc_speech_style": "Casual and conversational, often includes humor.",
+    "npc_opening_line": "Hey there! What’s your go-to drink? You know, I was just thinking about that new policy they’re trying to pass. What’s your take on it?",
+    "player_role": "Customer/Regular at the coffee shop",
+    "player_background": "You are a college student who enjoys debating current events with friends. You often come to this coffee shop to study but love engaging in discussions.",
+    "player_constraints": [],
+    "primary_goal": "To express your opinion on a current policy debate and defend it logically.",
+    "primary_success_criteria": "Successfully present your viewpoint and engage in a meaningful discussion with Henry, while also understanding his perspective.",
+    "secondary_goals": [
+      {
+        "id": "goal_1",
+        "description": "Learn at least three new vocabulary words related to the topic."
+      },
+      {
+        "id": "goal_2",
+        "description": "Practice using idiomatic expressions in your arguments."
+      }
+    ],
+    "hidden_goal": null,
+    "vocab_booster": [
+      {
+        "word": "legislation",
+        "meaning": "law or set of laws proposed by a government.",
+        "example": "The new legislation aims to improve public transportation."
+      },
+      {
+        "word": "perspective",
+        "meaning": "a particular attitude toward or way of regarding something; a point of view.",
+        "example": "From my perspective, the policy has its advantages."
+      },
+      {
+        "word": "debate",
+        "meaning": "a formal discussion on a particular topic.",
+        "example": "We had a lively debate about climate change solutions last night."
+      }
+    ],
+    "luna_briefing": "Hey there! I know you're a great communicator, so don't hesitate to share your thoughts with Henry. Remember, it’s all about exchanging ideas and learning from each other. You've got this!",
+    "luna_tips": [],
+    "cultural_notes": [
+      "In the U.S., coffee shops often serve as informal meeting places for discussions and debates. It’s common to engage in conversations about politics and social issues."
+    ],
+    "difficulty_tier": "intermediate",
+    "tags": [
+      "daily"
+    ],
+    "version": "1.0.0",
+    "created_at": "2026-02-14T17:13:49.671029",
+    "user_rating": null,
+    "play_count": 0
+  },
+  "console_messages": [
+    "[log] 服务状态: {status: healthy, timestamp: 2026-02-14T17:13:50.388446, services: Object}",
+    "[log] [场景简报] 场景数据: {scenario_id: aeeb37fe-f77f-4a05-9610-8635520f244e, title: The Coffee Shop Debate, setting: It's a rainy afternoon at a cozy coffee shop in do…y their drinks and engage in quiet conversations., npc_name: Henry, npc_role: Barista/Student}",
+    "[log] [场景简报] vocab_booster 类型: object",
+    "[log] [场景简报] vocab_booster 内容: [Object, Object, Object]",
+    "[log] [场景简报] vocab_booster[0] 类型: object",
+    "[log] [场景简报] vocab_booster[0] 内容: {word: legislation, meaning: law or set of laws proposed by a government., example: The new legislation aims to improve public transportation.}",
+    "[log] [配置] 后端音频转换: true",
+    "[log] [配置] 音频格式: wav"
+  ],
+  "network_requests": [
+    "-> GET http://localhost:8001/lobby",
+    "<- 200 http://localhost:8001/lobby",
+    "-> GET http://localhost:8001/static/style.css?v=1771060416",
+    "-> GET http://localhost:8001/static/lobby.js?v=1771060416",
+    "<- 200 http://localhost:8001/static/style.css?v=1771060416",
+    "<- 200 http://localhost:8001/static/lobby.js?v=1771060416",
+    "-> POST http://localhost:8001/api/scenarios/generate",
+    "<- 200 http://localhost:8001/api/scenarios/generate",
+    "-> GET http://localhost:8001/?mode=practice",
+    "<- 200 http://localhost:8001/?mode=practice",
+    "-> GET http://localhost:8001/static/style.css?v=1771060430",
+    "-> GET http://localhost:8001/static/app.js?v=1771060430",
+    "<- 200 http://localhost:8001/static/style.css?v=1771060430",
+    "<- 200 http://localhost:8001/static/app.js?v=1771060430",
+    "-> GET http://localhost:8001/health",
+    "<- 200 http://localhost:8001/health",
+    "-> GET http://localhost:8001/conversations",
+    "<- 200 http://localhost:8001/conversations",
+    "-> GET http://localhost:8001/conversations/current",
+    "<- 200 http://localhost:8001/conversations/current",
+    "-> GET http://localhost:8001/config",
+    "<- 200 http://localhost:8001/config"
+  ],
+  "screenshots": [
+    "E:/Project/English/test_e2e_screenshots/01_lobby_page.png",
+    "E:/Project/English/test_e2e_screenshots/02_scenario_generated.png",
+    "E:/Project/English/test_e2e_screenshots/03_practice_page_initial.png",
+    "E:/Project/English/test_e2e_screenshots/04_final_state.png"
+  ]
+}
