@@ -68,14 +68,8 @@
 /* 主题切换全局过渡 */
 body {
     transition: var(--theme-transition);
-}
-
-html, body {
+    /* 移除 overflow: hidden，允许 lobby/gallery 页面整体滚动 */
     height: 100%;
-    overflow: hidden;
-}
-
-body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     background: var(--bg-primary);
     color: var(--text-primary);
@@ -83,6 +77,51 @@ body {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }
+
+/* ============== 全局滚动条样式 ============== */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 0, 0, 0.3);
+}
+
+/* 暗色主题滚动条 */
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+
+/* lobby/gallery 页面滚动条（暗色背景） */
+.lobby-page::-webkit-scrollbar-thumb,
+.gallery-page::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.lobby-page::-webkit-scrollbar-thumb:hover,
+.gallery-page::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+html {
+    height: 100%;
+}
+
+/* body 样式已合并到第 68 行 */
 
 /* ============== 应用布局 ============== */
 .app-layout {
@@ -1665,6 +1704,8 @@ body {
 .lobby-page {
     background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
     min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .lobby-container {
@@ -2370,6 +2411,8 @@ body {
 .gallery-page {
     background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
     min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .gallery-container {
