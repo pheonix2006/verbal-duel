@@ -3089,3 +3089,110 @@ body {
         height: 320px;
     }
 }
+
+/* ========================================
+   浮动导航按钮 (Floating Navigation)
+   ======================================== */
+
+.floating-nav {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1000;
+}
+
+.floating-nav-toggle {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent-color, #6366f1);
+    color: white;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.floating-nav-toggle:hover {
+    transform: scale(1.05);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+.floating-nav-toggle svg {
+    transition: transform 0.3s ease;
+}
+
+.floating-nav.open .floating-nav-toggle svg {
+    transform: rotate(90deg);
+}
+
+.floating-nav-menu {
+    position: absolute;
+    bottom: 70px;
+    right: 0;
+    background: var(--bg-secondary, #1e1e2e);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    padding: 8px 0;
+    min-width: 160px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(10px);
+    transition: all 0.2s ease;
+}
+
+.floating-nav.open .floating-nav-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.floating-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    color: var(--text-primary, #e0e0e0);
+    text-decoration: none;
+    transition: background 0.15s ease;
+}
+
+.floating-nav-item:hover {
+    background: var(--bg-tertiary, #2a2a3e);
+}
+
+.floating-nav-item.active {
+    color: var(--accent-color, #6366f1);
+    background: var(--bg-tertiary, #2a2a3e);
+}
+
+.floating-nav-item svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.floating-nav-item span {
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+/* 移动端适配 */
+@media (max-width: 768px) {
+    .floating-nav {
+        bottom: 16px;
+        right: 16px;
+    }
+
+    .floating-nav-toggle {
+        width: 48px;
+        height: 48px;
+    }
+
+    .floating-nav-menu {
+        bottom: 60px;
+    }
+}
