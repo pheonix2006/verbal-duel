@@ -18,6 +18,7 @@ class GalleryApp {
         this.bindEvents();
         this.loadStatistics();
         this.loadPhrases();
+        initFloatingNav();
     }
 
     bindEvents() {
@@ -473,6 +474,3 @@ function initFloatingNav() {
         }
     });
 }
-
-// 初始化浮动导航
-initFloatingNav();

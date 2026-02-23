@@ -203,7 +203,8 @@ window.deleteScenario = async function(scenarioId) {
 
 // 页面加载时初始化
 document.addEventListener('DOMContentLoaded', () => {
-    // 可以预加载一些数据
+    // 初始化浮动导航
+    initFloatingNav();
 });
 
 // ========================================
@@ -243,6 +244,3 @@ function initFloatingNav() {
         }
     });
 }
-
-// 初始化浮动导航
-initFloatingNav();

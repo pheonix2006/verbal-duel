@@ -601,6 +601,9 @@ async function init() {
         console.error('初始化失败:', error);
         showError('初始化失败: ' + error.message);
         updateStatus('offline');
+    } finally {
+        // 无论初始化成功与否，都初始化浮动导航
+        initFloatingNav();
     }
 }
 
@@ -2654,6 +2657,3 @@ function initFloatingNav() {
         }
     });
 }
-
-// 初始化浮动导航
-initFloatingNav();
