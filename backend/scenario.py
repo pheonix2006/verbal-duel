@@ -200,7 +200,7 @@ class ScenarioGenerator:
     "primary_goal": "主要目标",
     "primary_success_criteria": "成功标准",
     "secondary_goals": [
-        {{"id": "goal_id", "description": "次要目标描述"}
+        {{"id": "goal_id", "description": "次要目标描述"}}
     ],
     "hidden_goal": {{
         "description": "隐藏目标描述",

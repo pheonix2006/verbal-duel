@@ -104,6 +104,11 @@ class Config:
         """是否在后端将 PCM16 转换为 WAV"""
         return self.get("convert_audio_backend", True)
 
+    @property
+    def scenario_model(self) -> str:
+        """获取场景生成专用模型"""
+        return self.get("scenario_model", "openai/gpt-4o-mini")
+
     def reload(self) -> None:
         """重新加载配置文件"""
         self._config = self._load_config()

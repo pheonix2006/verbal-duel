@@ -845,6 +845,12 @@ class ShadowEvaluator:
                     "xp_bonus": self.XP_NATIVE_EXPRESSION
                 })
 
+            # 自动收集地道表达到图鉴
+            self._collect_native_expressions(
+                text_analysis.native_expressions,
+                scenario
+            )
+
         # 3. 目标追踪
         objectives = {}
 
@@ -925,6 +931,41 @@ class ShadowEvaluator:
         result["hud_feedback"]["xp_gained"] = total_xp
 
         return result
+
+    def _collect_native_expressions(
+        self,
+        native_expressions: List[str],
+        scenario: dict
+    ):
+        """自动收集地道表达到图鉴
+
+        Args:
+            native_expressions: 检测到的地道表达列表
+            scenario: 场景数据
+        """
+        try:
+            from backend.gallery import get_collection_manager
+
+            manager = get_collection_manager()
+
+            # 获取场景信息
+            scenario_id = scenario.get("scenario_id", "unknown")
+            # 简化获取标题的方式，避免嵌套 get 调用
+            scenario_title = scenario.get("title") or scenario.get("setting") or "未知场景"
+            scenario_title = scenario_title[:50]  # 截取前50个字符
+
+            # 自动添加到图鉴
+            added = manager.add_from_native_expressions(
+                expressions=native_expressions,
+                source_scenario=scenario_id,
+                source_scenario_title=scenario_title
+            )
+
+            if added:
+                logger.info(f"自动收集了 {len(added)} 个地道表达到图鉴")
+
+        except Exception as e:
+            logger.warning(f"自动收集地道表达失败: {e}")
 
     def _generate_feedback_hints(
         self,
