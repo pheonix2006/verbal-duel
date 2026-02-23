@@ -435,3 +435,44 @@ class GalleryApp {
 
 // 初始化应用
 const app = new GalleryApp();
+
+// ========================================
+// 浮动导航交互
+// ========================================
+
+function initFloatingNav() {
+    const floatingNav = document.getElementById('floatingNav');
+    const floatingNavToggle = document.getElementById('floatingNavToggle');
+
+    if (!floatingNav || !floatingNavToggle) return;
+
+    // 点击按钮切换菜单
+    floatingNavToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        floatingNav.classList.toggle('open');
+    });
+
+    // 点击菜单项后关闭菜单
+    floatingNav.querySelectorAll('.floating-nav-item').forEach(item => {
+        item.addEventListener('click', () => {
+            floatingNav.classList.remove('open');
+        });
+    });
+
+    // 点击外部关闭菜单
+    document.addEventListener('click', (e) => {
+        if (!floatingNav.contains(e.target)) {
+            floatingNav.classList.remove('open');
+        }
+    });
+
+    // ESC 键关闭菜单
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            floatingNav.classList.remove('open');
+        }
+    });
+}
+
+// 初始化浮动导航
+initFloatingNav();
