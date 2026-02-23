@@ -1,0 +1,169 @@
+<!-- static/gallery.html -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>黑话手册图鉴 | Gallery</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="gallery-page">
+    <div class="gallery-container">
+        <!-- 顶部导航 -->
+        <header class="gallery-header">
+            <div class="header-left">
+                <a href="/lobby" class="back-button">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M19 12H5M12 19l-7-7 7-7"/>
+                    </svg>
+                    返回大厅
+                </a>
+                <h1 class="gallery-title">📖 黑话手册图鉴</h1>
+            </div>
+            <div class="header-actions">
+                <a href="/" class="nav-btn">对话</a>
+            </div>
+        </header>
+
+        <!-- 统计卡片区域 -->
+        <section class="statistics-section">
+            <div class="stat-card total">
+                <div class="stat-icon">📚</div>
+                <div class="stat-content">
+                    <span class="stat-value" id="totalCount">0</span>
+                    <span class="stat-label">总收集数</span>
+                </div>
+            </div>
+            <div class="stat-card mastered">
+                <div class="stat-icon">✅</div>
+                <div class="stat-content">
+                    <span class="stat-value" id="masteredCount">0</span>
+                    <span class="stat-label">已掌握</span>
+                </div>
+            </div>
+            <div class="stat-card pending">
+                <div class="stat-icon">📝</div>
+                <div class="stat-content">
+                    <span class="stat-value" id="pendingCount">0</span>
+                    <span class="stat-label">待练习</span>
+                </div>
+            </div>
+            <div class="stat-card practice">
+                <div class="stat-icon">💪</div>
+                <div class="stat-content">
+                    <span class="stat-value" id="totalPractice">0</span>
+                    <span class="stat-label">总练习次数</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 筛选器区域 -->
+        <section class="filters-section">
+            <div class="filter-group">
+                <label class="filter-label">难度</label>
+                <select id="difficultyFilter" class="filter-select">
+                    <option value="">全部</option>
+                    <option value="beginner">初级</option>
+                    <option value="intermediate">中级</option>
+                    <option value="advanced">高级</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label class="filter-label">掌握状态</label>
+                <select id="masteredFilter" class="filter-select">
+                    <option value="">全部</option>
+                    <option value="false">待掌握</option>
+                    <option value="true">已掌握</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label class="filter-label">标签</label>
+                <select id="tagFilter" class="filter-select">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label class="filter-label">来源场景</label>
+                <select id="scenarioFilter" class="filter-select">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <button id="resetFilters" class="reset-filters-btn">重置筛选</button>
+        </section>
+
+        <!-- 词汇卡片网格 -->
+        <section class="phrases-grid" id="phrasesGrid">
+            <!-- 词汇卡片将通过 JavaScript 动态生成 -->
+            <div class="empty-gallery">
+                <div class="empty-icon">📖</div>
+                <h3>图鉴还是空的</h3>
+                <p>在对话中使用地道表达，系统会自动收集到图鉴中。</p>
+                <a href="/" class="start-practice-btn">开始练习</a>
+            </div>
+        </section>
+
+        <!-- 添加词汇表单（可选功能） -->
+        <section class="add-phrase-section">
+            <button id="toggleAddForm" class="toggle-form-btn">
+                <span>+ 手动添加词汇</span>
+            </button>
+            <form id="addPhraseForm" class="add-phrase-form hidden">
+                <h3>添加新词汇</h3>
+                <div class="form-group">
+                    <label for="newPhrase">表达 *</label>
+                    <input type="text" id="newPhrase" required placeholder="如: piece of cake">
+                </div>
+                <div class="form-group">
+                    <label for="newMeaning">含义 *</label>
+                    <input type="text" id="newMeaning" required placeholder="如: 某事很容易">
+                </div>
+                <div class="form-group">
+                    <label for="newExample">例句 *</label>
+                    <textarea id="newExample" required placeholder="如: That exam was a piece of cake."></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="newContext">使用场景</label>
+                    <input type="text" id="newContext" placeholder="如: 描述简单的事情">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="newDifficulty">难度</label>
+                        <select id="newDifficulty">
+                            <option value="beginner">初级</option>
+                            <option value="intermediate" selected>中级</option>
+                            <option value="advanced">高级</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="newTags">标签（逗号分隔）</label>
+                        <input type="text" id="newTags" placeholder="如: idiom, daily">
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="button" id="cancelAdd" class="cancel-btn">取消</button>
+                    <button type="submit" class="submit-btn">添加词汇</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <!-- 词汇详情模态框 -->
+    <div id="phraseModal" class="modal hidden">
+        <div class="modal-overlay" id="modalOverlay"></div>
+        <div class="modal-content">
+            <button class="modal-close" id="modalClose">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+            <div class="modal-body" id="modalBody">
+                <!-- 内容动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/gallery.js"></script>
+</body>
+</html>

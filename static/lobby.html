@@ -1,0 +1,114 @@
+<!-- static/lobby.html -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oral Practice - 口语练习</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎴</text></svg>">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="lobby-page">
+    <div class="lobby-container">
+        <!-- 顶部导航 -->
+        <header class="lobby-header">
+            <h1 class="lobby-title">🎴 口语练习</h1>
+            <div class="lobby-nav">
+                <button class="nav-btn active" data-tab="draw">抽卡</button>
+                <button class="nav-btn" data-tab="library">场景库</button>
+                <a href="/gallery" class="nav-btn">📖 图鉴</a>
+                <a href="/" class="nav-btn">对话</a>
+            </div>
+        </header>
+
+        <!-- 抽卡区域 -->
+        <main class="lobby-main">
+            <!-- 抽卡 Tab -->
+            <section id="drawTab" class="tab-content active">
+                <div class="draw-preferences">
+                    <h2>设定你的练习偏好</h2>
+                    <div class="preference-group">
+                        <label>难度等级</label>
+                        <select id="difficultySelect">
+                            <option value="beginner">初级 - 日常简单对话</option>
+                            <option value="intermediate" selected>中级 - 有一定挑战</option>
+                            <option value="advanced">高级 - 复杂场景</option>
+                        </select>
+                    </div>
+                    <div class="preference-group">
+                        <label>场景类型</label>
+                        <select id="typeSelect">
+                            <option value="daily">日常对话</option>
+                            <option value="business">商务职场</option>
+                            <option value="travel">旅行出行</option>
+                            <option value="social">社交场合</option>
+                        </select>
+                    </div>
+                    <div class="preference-group">
+                        <label>额外想法（可选）</label>
+                        <textarea id="preferenceInput" placeholder="比如：我想练习在餐厅点餐时遇到问题如何处理..."></textarea>
+                    </div>
+                    <button id="drawButton" class="draw-button">
+                        <span class="draw-icon">🎲</span>
+                        开始抽卡
+                    </button>
+                </div>
+
+                <!-- 抽卡动画/结果区域 -->
+                <div id="drawResult" class="draw-result hidden">
+                    <div class="scenario-card">
+                        <div class="card-header">
+                            <span class="card-difficulty" id="cardDifficulty">中级</span>
+                            <span class="card-type" id="cardType">日常</span>
+                        </div>
+                        <h3 class="card-title" id="cardTitle">场景标题</h3>
+                        <p class="card-setting" id="cardSetting">场景描述...</p>
+
+                        <div class="card-roles">
+                            <div class="role npc-role">
+                                <span class="role-label">NPC</span>
+                                <span class="role-name" id="npcName">角色名</span>
+                            </div>
+                            <div class="role player-role">
+                                <span class="role-label">你扮演</span>
+                                <span class="role-name" id="playerRole">角色</span>
+                            </div>
+                        </div>
+
+                        <div class="card-goal">
+                            <h4>🎯 目标</h4>
+                            <p id="primaryGoal">主要目标...</p>
+                        </div>
+
+                        <div class="card-actions">
+                            <button id="startPracticeBtn" class="primary-btn">开始练习</button>
+                            <button id="saveScenarioBtn" class="secondary-btn">保存到场景库</button>
+                            <button id="redrawBtn" class="text-btn">重新抽卡</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 加载状态 -->
+                <div id="loadingState" class="loading-state hidden">
+                    <div class="loading-animation">
+                        <div class="decrypt-text">
+                            <p>🔍 正在生成场景...</p>
+                            <p class="decrypt-detail" id="loadingDetail">分析偏好参数</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 场景库 Tab -->
+            <section id="libraryTab" class="tab-content hidden">
+                <h2>📚 我的场景库</h2>
+                <div id="scenarioLibrary" class="scenario-library">
+                    <div class="empty-library">暂无保存的场景，快去抽卡吧！</div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/static/lobby.js"></script>
+</body>
+</html>

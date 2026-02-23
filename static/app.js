@@ -39,8 +39,471 @@ const state = {
     audioContext: null,
     analyser: null,
     dataArray: null,
-    animationId: null
+    animationId: null,
+    // 用户偏好设置
+    userPreferences: {
+        theme: 'light',          // 'light' 或 'dark'
+        soundEnabled: true,      // 音效开关
+        shortcutsHintShown: false // 是否已显示快捷键提示
+    }
 };
+
+// ============== 音效系统（Web Audio API） ==============
+const soundSystem = {
+    audioContext: null,
+
+    /**
+     * 初始化音频上下文（需要用户交互后调用）
+     */
+    init() {
+        if (!this.audioContext) {
+            this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        // 确保音频上下文处于运行状态
+        if (this.audioContext.state === 'suspended') {
+            this.audioContext.resume();
+        }
+    },
+
+    /**
+     * 播放按钮点击音效（清脆的"咔嗒"声）
+     */
+    playClick() {
+        if (!state.userPreferences.soundEnabled) return;
+        this.init();
+
+        const osc = this.audioContext.createOscillator();
+        const gain = this.audioContext.createGain();
+
+        osc.connect(gain);
+        gain.connect(this.audioContext.destination);
+
+        osc.frequency.setValueAtTime(800, this.audioContext.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(400, this.audioContext.currentTime + 0.05);
+
+        gain.gain.setValueAtTime(0.15, this.audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + 0.05);
+
+        osc.start(this.audioContext.currentTime);
+        osc.stop(this.audioContext.currentTime + 0.05);
+    },
+
+    /**
+     * 播放目标达成音效（上升的和弦）
+     */
+    playSuccess() {
+        if (!state.userPreferences.soundEnabled) return;
+        this.init();
+
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+
+        notes.forEach((freq, i) => {
+            const osc = this.audioContext.createOscillator();
+            const gain = this.audioContext.createGain();
+
+            osc.connect(gain);
+            gain.connect(this.audioContext.destination);
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, this.audioContext.currentTime + i * 0.08);
+
+            gain.gain.setValueAtTime(0, this.audioContext.currentTime + i * 0.08);
+            gain.gain.linearRampToValueAtTime(0.12, this.audioContext.currentTime + i * 0.08 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + i * 0.08 + 0.3);
+
+            osc.start(this.audioContext.currentTime + i * 0.08);
+            osc.stop(this.audioContext.currentTime + i * 0.08 + 0.3);
+        });
+    },
+
+    /**
+     * 播放录音开始音效（低沉的"嘟"）
+     */
+    playRecordStart() {
+        if (!state.userPreferences.soundEnabled) return;
+        this.init();
+
+        const osc = this.audioContext.createOscillator();
+        const gain = this.audioContext.createGain();
+
+        osc.connect(gain);
+        gain.connect(this.audioContext.destination);
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, this.audioContext.currentTime);
+
+        gain.gain.setValueAtTime(0.2, this.audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + 0.15);
+
+        osc.start(this.audioContext.currentTime);
+        osc.stop(this.audioContext.currentTime + 0.15);
+    },
+
+    /**
+     * 播放录音结束音效（双音"嘟嘟"）
+     */
+    playRecordEnd() {
+        if (!state.userPreferences.soundEnabled) return;
+        this.init();
+
+        [440, 550].forEach((freq, i) => {
+            const osc = this.audioContext.createOscillator();
+            const gain = this.audioContext.createGain();
+
+            osc.connect(gain);
+            gain.connect(this.audioContext.destination);
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, this.audioContext.currentTime + i * 0.1);
+
+            gain.gain.setValueAtTime(0.15, this.audioContext.currentTime + i * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + i * 0.1 + 0.1);
+
+            osc.start(this.audioContext.currentTime + i * 0.1);
+            osc.stop(this.audioContext.currentTime + i * 0.1 + 0.1);
+        });
+    },
+
+    /**
+     * 播放错误音效（下降的音调）
+     */
+    playError() {
+        if (!state.userPreferences.soundEnabled) return;
+        this.init();
+
+        const osc = this.audioContext.createOscillator();
+        const gain = this.audioContext.createGain();
+
+        osc.connect(gain);
+        gain.connect(this.audioContext.destination);
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, this.audioContext.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(150, this.audioContext.currentTime + 0.2);
+
+        gain.gain.setValueAtTime(0.1, this.audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + 0.2);
+
+        osc.start(this.audioContext.currentTime);
+        osc.stop(this.audioContext.currentTime + 0.2);
+    }
+};
+
+// ============== 快捷键系统 ==============
+const shortcutsConfig = {
+    ' ': { action: 'toggleRecording', desc: '开始/停止录音' },
+    'm': { action: 'toggleMute', desc: '静音/取消静音' },
+    'Escape': { action: 'closePanel', desc: '关闭设置面板' },
+    '?': { action: 'showShortcuts', desc: '显示快捷键帮助' },
+    'n': { action: 'newChat', desc: '新建对话' },
+    't': { action: 'toggleTheme', desc: '切换主题' },
+    's': { action: 'openSettings', desc: '打开设置' }
+};
+
+/**
+ * 处理键盘快捷键
+ */
+function handleKeyboardShortcut(e) {
+    // 忽略在输入框中的按键
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') {
+        // 但 Escape 键仍然可以关闭面板
+        if (e.key !== 'Escape') return;
+    }
+
+    const key = e.key;
+    const config = shortcutsConfig[key];
+
+    if (!config) return;
+
+    e.preventDefault();
+    soundSystem.playClick();
+
+    switch (config.action) {
+        case 'toggleRecording':
+            handleRecordingToggle();
+            break;
+        case 'toggleMute':
+            toggleMute();
+            break;
+        case 'closePanel':
+            closeAllPanels();
+            break;
+        case 'showShortcuts':
+            toggleShortcutsPanel();
+            break;
+        case 'newChat':
+            createNewConversation();
+            break;
+        case 'toggleTheme':
+            toggleTheme();
+            break;
+        case 'openSettings':
+            openSettings();
+            break;
+    }
+}
+
+/**
+ * 处理录音切换（空格键）
+ */
+function handleRecordingToggle() {
+    if (state.isRecording) {
+        stopRecording();
+    } else {
+        // 模拟按住录音
+        startRecording();
+        // 空格键录音模式：按下开始，再次按下停止
+        // 不需要自动停止
+    }
+}
+
+/**
+ * 切换静音状态
+ */
+function toggleMute() {
+    state.userPreferences.soundEnabled = !state.userPreferences.soundEnabled;
+    saveUserPreferences();
+
+    // 显示状态提示
+    const message = state.userPreferences.soundEnabled ? '音效已开启' : '音效已关闭';
+    showError(message);
+
+    // 如果开启，播放确认音
+    if (state.userPreferences.soundEnabled) {
+        soundSystem.playClick();
+    }
+}
+
+/**
+ * 关闭所有面板
+ */
+function closeAllPanels() {
+    closeSettings();
+    closeSidebar();
+    closeShortcutsPanel();
+}
+
+/**
+ * 显示/隐藏快捷键面板
+ */
+function toggleShortcutsPanel() {
+    let panel = document.getElementById('shortcutsPanel');
+
+    if (panel && panel.classList.contains('show')) {
+        closeShortcutsPanel();
+    } else {
+        showShortcutsPanel();
+    }
+}
+
+/**
+ * 显示快捷键面板
+ */
+function showShortcutsPanel() {
+    let panel = document.getElementById('shortcutsPanel');
+
+    if (!panel) {
+        panel = createShortcutsPanel();
+        document.body.appendChild(panel);
+    }
+
+    panel.classList.add('show');
+
+    // 标记已显示
+    if (!state.userPreferences.shortcutsHintShown) {
+        state.userPreferences.shortcutsHintShown = true;
+        saveUserPreferences();
+    }
+}
+
+/**
+ * 关闭快捷键面板
+ */
+function closeShortcutsPanel() {
+    const panel = document.getElementById('shortcutsPanel');
+    if (panel) {
+        panel.classList.remove('show');
+    }
+}
+
+/**
+ * 创建快捷键面板 DOM
+ */
+function createShortcutsPanel() {
+    const panel = document.createElement('div');
+    panel.id = 'shortcutsPanel';
+    panel.className = 'shortcuts-panel';
+
+    let shortcutsHTML = '<h3>快捷键</h3><div class="shortcuts-list">';
+
+    Object.entries(shortcutsConfig).forEach(([key, config]) => {
+        const displayKey = key === ' ' ? 'Space' : key;
+        shortcutsHTML += `
+            <div class="shortcut-item">
+                <span class="shortcut-desc">${config.desc}</span>
+                <span class="shortcut-key">${displayKey}</span>
+            </div>
+        `;
+    });
+
+    shortcutsHTML += '</div><button class="shortcuts-close" onclick="closeShortcutsPanel()">关闭 (Esc)</button>';
+    panel.innerHTML = shortcutsHTML;
+
+    // 点击背景关闭
+    panel.addEventListener('click', (e) => {
+        if (e.target === panel) {
+            closeShortcutsPanel();
+        }
+    });
+
+    return panel;
+}
+
+// ============== 主题切换系统 ==============
+/**
+ * 切换主题
+ */
+function toggleTheme() {
+    const currentTheme = state.userPreferences.theme;
+    const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+
+    applyTheme(newTheme);
+    state.userPreferences.theme = newTheme;
+    saveUserPreferences();
+}
+
+/**
+ * 应用主题
+ */
+function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+
+    // 更新主题切换按钮图标
+    const themeButton = document.getElementById('themeToggle');
+    if (themeButton) {
+        // 太阳图标（暗色模式下显示，表示切换到亮色）
+        const sunIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"/>
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>`;
+        // 月亮图标（亮色模式下显示，表示切换到暗色）
+        const moonIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>`;
+
+        themeButton.innerHTML = theme === 'dark' ? sunIcon : moonIcon;
+        themeButton.title = theme === 'dark' ? '切换到亮色模式' : '切换到暗色模式';
+    }
+}
+
+/**
+ * 初始化主题
+ */
+function initTheme() {
+    // 加载保存的主题
+    loadUserPreferences();
+
+    // 检查系统偏好（如果没有手动设置）
+    if (!state.userPreferences.theme || state.userPreferences.theme === 'auto') {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyTheme(prefersDark ? 'dark' : 'light');
+    } else {
+        applyTheme(state.userPreferences.theme);
+    }
+
+    // 监听系统主题变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+        if (!state.userPreferences.theme || state.userPreferences.theme === 'auto') {
+            applyTheme(e.matches ? 'dark' : 'light');
+        }
+    });
+}
+
+// ============== 用户偏好持久化 ==============
+const PREFERENCES_STORAGE_KEY = 'voicechat_preferences';
+
+/**
+ * 保存用户偏好到 localStorage
+ * 注意：JSON.stringify 也可能抛出异常（如循环引用），需一起放入 try-catch
+ */
+function saveUserPreferences() {
+    try {
+        const serialized = JSON.stringify(state.userPreferences);
+        localStorage.setItem(PREFERENCES_STORAGE_KEY, serialized);
+    } catch (e) {
+        console.warn('保存用户偏好失败:', e);
+    }
+}
+
+/**
+ * 从 localStorage 加载用户偏好
+ */
+function loadUserPreferences() {
+    try {
+        const saved = localStorage.getItem(PREFERENCES_STORAGE_KEY);
+        if (saved) {
+            const prefs = JSON.parse(saved);
+            state.userPreferences = { ...state.userPreferences, ...prefs };
+        }
+    } catch (e) {
+        console.warn('加载用户偏好失败:', e);
+    }
+}
+
+/**
+ * 创建主题切换按钮
+ */
+function createThemeToggleButton() {
+    const themeButton = document.createElement('button');
+    themeButton.id = 'themeToggle';
+    themeButton.className = 'theme-toggle';
+    themeButton.title = '切换主题';
+    themeButton.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="2"/>
+        <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>`;
+
+    themeButton.addEventListener('click', () => {
+        soundSystem.playClick();
+        toggleTheme();
+    });
+
+    // 插入到顶部栏（在状态指示器之前）
+    const topBarActions = document.querySelector('.top-bar-actions');
+    if (topBarActions) {
+        topBarActions.insertBefore(themeButton, topBarActions.firstChild);
+    }
+
+    // 绑定音效开关
+    bindSoundEnabledToggle();
+
+    return themeButton;
+}
+
+/**
+ * 绑定音效开关
+ */
+function bindSoundEnabledToggle() {
+    const soundToggle = document.getElementById('soundEnabledToggle');
+    if (soundToggle) {
+        // 初始化状态
+        soundToggle.checked = state.userPreferences.soundEnabled;
+
+        // 绑定变化事件
+        soundToggle.addEventListener('change', (e) => {
+            state.userPreferences.soundEnabled = e.target.checked;
+            saveUserPreferences();
+
+            // 如果开启，播放确认音
+            if (state.userPreferences.soundEnabled) {
+                soundSystem.playClick();
+            }
+
+            const message = e.target.checked ? '音效已开启' : '音效已关闭';
+            showError(message);
+        });
+    }
+}
 
 // ============== DOM 元素 ==============
 const elements = {
@@ -57,6 +520,7 @@ const elements = {
     sidebar: document.getElementById('sidebar'),
     sidebarOverlay: document.getElementById('sidebarOverlay'),
     menuButton: document.getElementById('menuButton'),
+    hamburgerButton: document.getElementById('hamburgerButton'),
     settingsPanel: document.getElementById('settingsPanel'),
     settingsButton: document.getElementById('settingsButton'),
     closeSettings: document.getElementById('closeSettings'),
@@ -77,6 +541,12 @@ const elements = {
 // ============== 初始化 ==============
 async function init() {
     try {
+        // 初始化主题系统
+        initTheme();
+
+        // 创建主题切换按钮
+        createThemeToggleButton();
+
         // 检查服务状态
         await checkServiceHealth();
 
@@ -114,8 +584,19 @@ async function init() {
         // 绑定事件
         bindEvents();
 
+        // 绑定键盘快捷键
+        document.addEventListener('keydown', handleKeyboardShortcut);
+
         // 更新状态为在线
         updateStatus('online');
+
+        // 首次访问时显示快捷键提示（延迟显示）
+        if (!state.userPreferences.shortcutsHintShown) {
+            setTimeout(() => {
+                // 仅显示一次提示
+                showError('按 ? 查看快捷键');
+            }, 2000);
+        }
     } catch (error) {
         console.error('初始化失败:', error);
         showError('初始化失败: ' + error.message);
@@ -131,7 +612,6 @@ async function checkServiceHealth() {
             throw new Error('服务不可用');
         }
         const data = await response.json();
-        console.log('服务状态:', data);
         return data;
     } catch (error) {
         throw new Error('无法连接到服务器');
@@ -168,8 +648,6 @@ async function fetchConfig() {
         if (config.audio_format) {
             state.audioConfig.audioFormat = config.audio_format;
         }
-        console.log('[配置] 后端音频转换:', state.audioConfig.convertAudioBackend);
-        console.log('[配置] 音频格式:', state.audioConfig.audioFormat);
         return config;
     } catch (error) {
         console.error('获取配置失败:', error);
@@ -194,31 +672,79 @@ function bindEvents() {
         stopRecording();
     });
 
-    // 导出按钮
-    elements.exportButton.addEventListener('click', exportHistory);
+    // 导出按钮（添加音效）
+    elements.exportButton.addEventListener('click', () => {
+        soundSystem.playClick();
+        exportHistory();
+    });
 
-    // 清空按钮
-    elements.clearButton.addEventListener('click', clearHistory);
+    // 清空按钮（添加音效）
+    elements.clearButton.addEventListener('click', () => {
+        soundSystem.playClick();
+        clearHistory();
+    });
 
-    // 侧边栏切换
-    elements.menuButton.addEventListener('click', toggleSidebar);
-    elements.sidebarOverlay.addEventListener('click', closeSidebar);
+    // 侧边栏切换（添加音效）
+    elements.menuButton.addEventListener('click', () => {
+        soundSystem.playClick();
+        toggleSidebar();
+    });
 
-    // 设置面板
-    elements.settingsButton.addEventListener('click', openSettings);
-    elements.closeSettings.addEventListener('click', closeSettings);
+    // 汉堡菜单按钮（移动端）
+    if (elements.hamburgerButton) {
+        elements.hamburgerButton.addEventListener('click', () => {
+            soundSystem.playClick();
+            toggleSidebar();
+            // 切换汉堡菜单图标状态
+            elements.hamburgerButton.classList.toggle('active');
+        });
+    }
 
-    // 新建对话按钮
-    elements.newChatButton.addEventListener('click', createNewConversation);
+    elements.sidebarOverlay.addEventListener('click', () => {
+        closeSidebar();
+        if (elements.hamburgerButton) {
+            elements.hamburgerButton.classList.remove('active');
+        }
+    });
 
-    // 窗口大小变化处理
-    window.addEventListener('resize', handleResize);
+    // 设置面板（添加音效）
+    elements.settingsButton.addEventListener('click', () => {
+        soundSystem.playClick();
+        openSettings();
+    });
+    elements.closeSettings.addEventListener('click', () => {
+        soundSystem.playClick();
+        closeSettings();
+    });
 
-    // 系统提示词组件事件
-    elements.expandPromptBtn.addEventListener('click', expandPrompt);
-    elements.collapsePromptBtn.addEventListener('click', collapsePrompt);
-    elements.applyPromptBtn.addEventListener('click', applyPrompt);
+    // 新建对话按钮（添加音效）
+    elements.newChatButton.addEventListener('click', () => {
+        soundSystem.playClick();
+        createNewConversation();
+    });
+
+    // 窗口大小变化处理（使用防抖）
+    window.addEventListener('resize', debouncedHandleResize);
+
+    // 系统提示词组件事件（添加音效）
+    elements.expandPromptBtn.addEventListener('click', () => {
+        soundSystem.playClick();
+        expandPrompt();
+    });
+    elements.collapsePromptBtn.addEventListener('click', () => {
+        soundSystem.playClick();
+        collapsePrompt();
+    });
+    elements.applyPromptBtn.addEventListener('click', () => {
+        soundSystem.playClick();
+        applyPrompt();
+    });
     elements.mainSystemPrompt.addEventListener('input', onPromptInputChange);
+
+    // 为所有通用按钮添加点击音效
+    document.querySelectorAll('.icon-button, .action-button, .nav-btn, .primary-btn, .secondary-btn').forEach(btn => {
+        btn.addEventListener('click', () => soundSystem.playClick());
+    });
 }
 
 // ============== 音频波形可视化 ==============
@@ -357,6 +883,9 @@ async function startRecording() {
         state.mediaRecorder.start();
         state.isRecording = true;
 
+        // 播放录音开始音效
+        soundSystem.playRecordStart();
+
         // 更新 UI
         elements.recordButton.classList.add('recording');
         elements.recordButton.querySelector('.record-text').textContent = '松开发送';
@@ -364,6 +893,7 @@ async function startRecording() {
         elements.audioWaveform.classList.add('active');
     } catch (error) {
         console.error('开始录音失败:', error);
+        soundSystem.playError();
         showError('开始录音失败: ' + error.message);
     }
 }
@@ -372,6 +902,9 @@ function stopRecording() {
     if (!state.isRecording) return;
 
     state.isRecording = false;
+
+    // 播放录音结束音效
+    soundSystem.playRecordEnd();
 
     // 停止录音
     if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
@@ -398,6 +931,9 @@ function stopRecording() {
 function cancelRecording() {
     if (state.isRecording) {
         state.isRecording = false;
+
+        // 播放音效（取消时用较低音量）
+        soundSystem.playClick();
 
         if (state.mediaRecorder) {
             state.mediaRecorder.stream.getTracks().forEach(track => track.stop());
@@ -473,11 +1009,6 @@ async function sendChatRequest(base64Audio) {
 
         const data = await response.json();
 
-        console.log('[聊天调试] 响应数据:', data);
-        console.log('[聊天调试] 音频数据类型:', typeof data.audio);
-        console.log('[聊天调试] 音频数据长度:', data.audio ? data.audio.length : 0);
-        console.log('[聊天调试] 音频数据前100字符:', data.audio ? data.audio.substring(0, 100) : 'N/A');
-
         if (data.error) {
             throw new Error(data.error);
         }
@@ -490,7 +1021,6 @@ async function sendChatRequest(base64Audio) {
         // 检查是否有有效的音频数据
         // 注意: 空字符串、null、undefined 都被视为无效
         const hasValidAudio = data.audio && typeof data.audio === 'string' && data.audio.length > 0;
-        console.log('[聊天调试] 是否有有效音频:', hasValidAudio);
 
         // 添加 AI 回复到历史
         addMessageToHistory('assistant', data.text || '（语音回复）', hasValidAudio ? data.audio : null);
@@ -560,11 +1090,8 @@ function addMessageToHistory(role, content, audioData) {
 
     // 添加音频播放器（如果有音频）
     if (audioData) {
-        console.log('[音频调试] 收到音频数据，类型:', typeof audioData, '长度:', audioData ? audioData.length : 0);
         const audioPlayer = createAudioPlayer(audioData);
         meta.appendChild(audioPlayer);
-    } else {
-        console.log('[音频调试] 没有音频数据，audioData:', audioData);
     }
 
     contentDiv.appendChild(bubble);
@@ -1155,6 +1682,13 @@ function showError(message) {
     elements.errorToast.textContent = message;
     elements.errorToast.classList.add('show');
 
+    // 根据消息类型决定是否播放错误音效
+    // 对于提示性消息（如"已创建新会话"），不播放错误音效
+    const isError = message.includes('失败') || message.includes('错误') || message.includes('无法');
+    if (isError) {
+        soundSystem.playError();
+    }
+
     setTimeout(() => {
         elements.errorToast.classList.remove('show');
     }, 4000);
@@ -1169,6 +1703,10 @@ function toggleSidebar() {
 function closeSidebar() {
     state.sidebarOpen = false;
     updateSidebarState();
+    // 移除汉堡菜单的激活状态
+    if (elements.hamburgerButton) {
+        elements.hamburgerButton.classList.remove('active');
+    }
 }
 
 function updateSidebarState() {
@@ -1181,6 +1719,27 @@ function updateSidebarState() {
     }
 }
 
+/**
+ * 防抖处理 resize 事件，避免频繁触发
+ * @param {Function} func - 要防抖的函数
+ * @param {number} wait - 等待时间（毫秒）
+ * @returns {Function} 防抖后的函数
+ */
+function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        const later = () => {
+            clearTimeout(timeout);
+            func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+    };
+}
+
+/**
+ * 处理窗口大小变化（已添加防抖）
+ */
 function handleResize() {
     // 大屏幕默认展开侧边栏，小屏幕默认收起
     if (window.innerWidth > 1024) {
@@ -1190,6 +1749,9 @@ function handleResize() {
     }
     updateSidebarState();
 }
+
+// 防抖后的 resize 处理函数（200ms 延迟）
+const debouncedHandleResize = debounce(handleResize, 200);
 
 // ============== 设置面板控制 ==============
 function openSettings() {
@@ -1447,7 +2009,6 @@ async function loadConversationDetail(conversationId) {
                         if (audioResponse.ok) {
                             const audioJson = await audioResponse.json();
                             audioData = audioJson.audio;
-                            console.log('[历史音频] 加载成功:', filename, '长度:', audioData?.length);
                         } else {
                             console.warn('[历史音频] 加载失败:', msg.audio_path);
                         }
@@ -1753,15 +2314,6 @@ async function loadScenario() {
  * @param {Object} scenario - 场景数据
  */
 function displayScenarioBriefing(scenario) {
-    // 调试：打印场景数据格式
-    console.log('[场景简报] 场景数据:', scenario);
-    console.log('[场景简报] vocab_booster 类型:', typeof scenario.vocab_booster);
-    console.log('[场景简报] vocab_booster 内容:', scenario.vocab_booster);
-    if (scenario.vocab_booster && scenario.vocab_booster.length > 0) {
-        console.log('[场景简报] vocab_booster[0] 类型:', typeof scenario.vocab_booster[0]);
-        console.log('[场景简报] vocab_booster[0] 内容:', scenario.vocab_booster[0]);
-    }
-
     // 在界面上显示场景信息
     const briefingHtml = `
         <div class="scenario-briefing">
@@ -1922,6 +2474,9 @@ function showPositiveFeedback(feedback) {
     if (!hudContainer) {
         hudContainer = createHUDContainer();
     }
+
+    // 播放成功音效
+    soundSystem.playSuccess();
 
     // 创建反馈气泡
     const bubble = document.createElement('div');
