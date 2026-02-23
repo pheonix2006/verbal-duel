@@ -560,11 +560,13 @@ class TestChatEndpoint:
     @patch('backend.chat.ChatManager.chat')
     def test_chat_with_mock_response(self, mock_chat):
         """测试：使用 mock 的聊天响应"""
-        # Mock 成功响应
+        # Mock 成功响应（5 个返回值：audio, text, error, conversation_id, user_transcript）
         mock_chat.return_value = (
             base64.b64encode(b"mock_response_audio").decode("utf-8"),
             "Hello! How can I help you?",
-            None
+            None,  # error
+            "test-conversation-id",  # conversation_id
+            "What is your name?"  # user_transcript
         )
 
         audio_data = self._create_mock_audio_base64()
@@ -581,12 +583,15 @@ class TestChatEndpoint:
         assert data["text"] == "Hello! How can I help you?"
         assert data["audio"] is not None
         assert data["error"] is None
+        # 验证 user_transcript 字段
+        assert "user_transcript" in data
+        assert data["user_transcript"] == "What is your name?"
 
     @patch('backend.chat.ChatManager.chat')
     def test_chat_with_mock_error(self, mock_chat):
         """测试：模拟聊天错误"""
-        # Mock 错误响应
-        mock_chat.return_value = (None, None, "API 请求失败")
+        # Mock 错误响应（5 个返回值：audio, text, error, conversation_id, user_transcript）
+        mock_chat.return_value = (None, None, "API 请求失败", None, None)
 
         audio_data = self._create_mock_audio_base64()
         response = self.client.post(
@@ -602,6 +607,62 @@ class TestChatEndpoint:
         assert data["error"] == "API 请求失败"
         assert data["audio"] is None
         assert data["text"] is None
+
+    @patch('backend.chat.ChatManager.chat')
+    def test_chat_with_user_transcript(self, mock_chat):
+        """测试：聊天响应包含 user_transcript 字段"""
+        # Mock 成功响应，包含用户转录文字
+        mock_chat.return_value = (
+            base64.b64encode(b"mock_response_audio").decode("utf-8"),
+            "My name is Claude.",
+            None,  # error
+            "conv-123",  # conversation_id
+            "What is your name?"  # user_transcript
+        )
+
+        audio_data = self._create_mock_audio_base64()
+        response = self.client.post(
+            "/chat",
+            json={
+                "audio": audio_data,
+                "format": "wav"
+            }
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        # 验证 user_transcript 字段存在且值正确
+        assert "user_transcript" in data
+        assert data["user_transcript"] == "What is your name?"
+        assert data["text"] == "My name is Claude."
+        assert data["error"] is None
+
+    @patch('backend.chat.ChatManager.chat')
+    def test_chat_with_null_user_transcript(self, mock_chat):
+        """测试：user_transcript 为 None 时响应正确"""
+        # Mock 成功响应，user_transcript 为 None
+        mock_chat.return_value = (
+            base64.b64encode(b"mock_response_audio").decode("utf-8"),
+            "Hello!",
+            None,  # error
+            "conv-456",  # conversation_id
+            None  # user_transcript 为 None
+        )
+
+        audio_data = self._create_mock_audio_base64()
+        response = self.client.post(
+            "/chat",
+            json={
+                "audio": audio_data,
+                "format": "wav"
+            }
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        # user_transcript 应该存在，值为 None
+        assert "user_transcript" in data
+        assert data["user_transcript"] is None
 
 
 class TestReloadConfigEndpoint:

@@ -396,3 +396,270 @@ class TestScenarioChatEndpoint:
 
         # 清理测试场景
         manager.delete_scenario(scenario.scenario_id)
+
+
+class TestScenarioChatShadowEvaluatorIntegration:
+    """scenario_chat 端点与 Shadow Evaluator 集成测试"""
+
+    def test_scenario_chat_returns_shadow_evaluation(self, client):
+        """测试 scenario_chat 返回 Shadow Evaluator 评估结果
+
+        验证：
+        1. 响应包含 shadow_evaluation 字段
+        2. shadow_evaluation 包含 objectives, quality_metrics, feedback_hints, xp_gained
+        """
+        from backend.scenario import get_scenario_manager
+
+        # 创建测试场景，包含目标信息
+        manager = get_scenario_manager()
+        scenario = manager.create_scenario(
+            title="Shadow Test Scenario",
+            setting="A test setting for shadow evaluator",
+            npc_name="Test NPC",
+            npc_role="Test Role",
+            npc_personality="Test personality",
+            npc_speech_style="Test speech style",
+            npc_opening_line="Hello!",
+            player_role="Test Player",
+            primary_goal="Complete the test",
+            primary_success_criteria="Test is completed",
+            secondary_goals=[
+                {"id": "polite_persistence", "description": "Use polite expressions"}
+            ],
+            hidden_goal={
+                "description": "Make the NPC smile",
+                "evaluation_hint": {
+                    "npc_response_triggers": ["*smiles*"]
+                }
+            }
+        )
+
+        # Mock AudioProcessor
+        mock_audio_processor = Mock()
+        mock_audio_processor.validate_audio_data = Mock(return_value=True)
+        converted_wav = base64.b64encode(b"converted_wav_audio").decode("utf-8")
+        mock_audio_processor.process_input_audio = Mock(return_value=converted_wav)
+
+        # Mock ChatManager - 模拟成功的对话
+        mock_chat_manager = Mock()
+        response_audio = base64.b64encode(b"\x00\x00" * 100).decode("utf-8")
+        mock_chat_manager.chat = Mock(return_value=(
+            response_audio,
+            "Certainly! I'll help you with that right away.",
+            None,  # error
+            "conv-shadow-test",
+            "I would like to request a refund please."
+        ))
+
+        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
+             patch('main.get_audio_processor', return_value=mock_audio_processor):
+
+            test_audio = base64.b64encode(b"test_audio").decode("utf-8")
+
+            response = client.post(
+                "/api/scenario-chat",
+                json={
+                    "audio_base64": test_audio,
+                    "scenario_id": scenario.scenario_id,
+                    "audio_format": "webm"
+                }
+            )
+
+            # 验证响应成功
+            assert response.status_code == 200
+            data = response.json()
+
+            # 验证响应包含 shadow_evaluation 字段
+            assert "shadow_evaluation" in data
+            shadow_eval = data["shadow_evaluation"]
+
+            # 验证 shadow_evaluation 结构
+            assert "objectives" in shadow_eval
+            assert "quality_metrics" in shadow_eval
+            assert "feedback_hints" in shadow_eval
+            assert "xp_gained" in shadow_eval
+
+            # 验证 objectives 包含主要目标
+            assert "primary" in shadow_eval["objectives"]
+
+            # 验证 xp_gained 是非负整数
+            assert isinstance(shadow_eval["xp_gained"], int)
+            assert shadow_eval["xp_gained"] >= 0
+
+        # 清理测试场景
+        manager.delete_scenario(scenario.scenario_id)
+
+    def test_scenario_chat_shadow_evaluator_with_native_expressions(self, client):
+        """测试 Shadow Evaluator 检测地道表达并给予 XP 奖励"""
+        from backend.scenario import get_scenario_manager
+
+        manager = get_scenario_manager()
+        scenario = manager.create_scenario(
+            title="Native Expression Test",
+            setting="Test setting",
+            npc_name="Test NPC",
+            npc_role="Test Role",
+            npc_personality="Test",
+            npc_speech_style="Test",
+            npc_opening_line="Hello!",
+            player_role="Test Player",
+            primary_goal="Test goal"
+        )
+
+        # Mock 组件
+        mock_audio_processor = Mock()
+        mock_audio_processor.validate_audio_data = Mock(return_value=True)
+        mock_audio_processor.process_input_audio = Mock(
+            return_value=base64.b64encode(b"wav").decode("utf-8")
+        )
+
+        mock_chat_manager = Mock()
+        mock_chat_manager.chat = Mock(return_value=(
+            base64.b64encode(b"\x00\x00" * 50).decode("utf-8"),
+            "That's great!",
+            None,
+            "conv-native-test",
+            "I'm not being funny, but this is a piece of cake!"
+        ))
+
+        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
+             patch('main.get_audio_processor', return_value=mock_audio_processor):
+
+            response = client.post(
+                "/api/scenario-chat",
+                json={
+                    "audio_base64": base64.b64encode(b"test").decode("utf-8"),
+                    "scenario_id": scenario.scenario_id,
+                    "audio_format": "webm"
+                }
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # 验证地道表达被检测到并给予奖励
+            shadow_eval = data["shadow_evaluation"]
+            # 用户使用了地道表达，应该有 XP 奖励
+            assert shadow_eval["xp_gained"] > 10  # 基础 XP 是 10
+            # feedback_hints 应该包含地道表达奖励提示
+            has_native_hint = any(
+                "Native" in hint or "native" in hint
+                for hint in shadow_eval["feedback_hints"]
+            )
+            assert has_native_hint, f"Expected native expression hint in {shadow_eval['feedback_hints']}"
+
+        # 清理测试场景
+        manager.delete_scenario(scenario.scenario_id)
+
+    def test_scenario_chat_shadow_evaluator_goal_achievement(self, client):
+        """测试 Shadow Evaluator 检测目标达成"""
+        from backend.scenario import get_scenario_manager
+
+        manager = get_scenario_manager()
+        scenario = manager.create_scenario(
+            title="Goal Achievement Test",
+            setting="Test setting",
+            npc_name="Manager",
+            npc_role="Store Manager",
+            npc_personality="Professional",
+            npc_speech_style="Formal",
+            npc_opening_line="How can I help you?",
+            player_role="Customer",
+            primary_goal="Get a refund",
+            primary_success_criteria="Manager agrees to refund"
+        )
+
+        # Mock 组件
+        mock_audio_processor = Mock()
+        mock_audio_processor.validate_audio_data = Mock(return_value=True)
+        mock_audio_processor.process_input_audio = Mock(
+            return_value=base64.b64encode(b"wav").decode("utf-8")
+        )
+
+        mock_chat_manager = Mock()
+        # 模拟 NPC 同意退款 - 应该触发主要目标达成
+        mock_chat_manager.chat = Mock(return_value=(
+            base64.b64encode(b"\x00\x00" * 50).decode("utf-8"),
+            "Certainly! I'll process that refund for you right away.",
+            None,
+            "conv-goal-test",
+            "I would like to request a refund please."
+        ))
+
+        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
+             patch('main.get_audio_processor', return_value=mock_audio_processor):
+
+            response = client.post(
+                "/api/scenario-chat",
+                json={
+                    "audio_base64": base64.b64encode(b"test").decode("utf-8"),
+                    "scenario_id": scenario.scenario_id,
+                    "audio_format": "webm"
+                }
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+
+            shadow_eval = data["shadow_evaluation"]
+            objectives = shadow_eval["objectives"]
+
+            # 主要目标应该被标记为达成（NPC 同意了退款）
+            primary = objectives.get("primary", {})
+            assert primary.get("achieved") is True or primary.get("progress", 0) > 0
+
+        # 清理测试场景
+        manager.delete_scenario(scenario.scenario_id)
+
+    def test_scenario_chat_shadow_evaluator_handles_errors(self, client):
+        """测试 Shadow Evaluator 在 chat 错误时优雅处理"""
+        from backend.scenario import get_scenario_manager
+
+        manager = get_scenario_manager()
+        scenario = manager.create_scenario(
+            title="Error Handling Test",
+            setting="Test setting",
+            npc_name="Test NPC",
+            npc_role="Test Role",
+            player_role="Test Player",
+            primary_goal="Test goal"
+        )
+
+        # Mock 组件
+        mock_audio_processor = Mock()
+        mock_audio_processor.validate_audio_data = Mock(return_value=True)
+        mock_audio_processor.process_input_audio = Mock(
+            return_value=base64.b64encode(b"wav").decode("utf-8")
+        )
+
+        mock_chat_manager = Mock()
+        # 模拟 chat 失败
+        mock_chat_manager.chat = Mock(return_value=(
+            None,
+            None,
+            "API Error",
+            None,
+            None
+        ))
+
+        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
+             patch('main.get_audio_processor', return_value=mock_audio_processor):
+
+            response = client.post(
+                "/api/scenario-chat",
+                json={
+                    "audio_base64": base64.b64encode(b"test").decode("utf-8"),
+                    "scenario_id": scenario.scenario_id,
+                    "audio_format": "webm"
+                }
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # 即使 chat 失败，shadow_evaluation 仍应该是有效的
+            # 但由于没有 user_transcript，评估结果可能是基础的
+            assert "shadow_evaluation" in data
+
+        # 清理测试场景
+        manager.delete_scenario(scenario.scenario_id)

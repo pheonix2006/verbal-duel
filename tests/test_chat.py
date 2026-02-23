@@ -35,8 +35,7 @@ class TestChatManagerUnit:
         """测试：ChatManager 能够正确初始化"""
         assert self.chat_manager is not None
         assert hasattr(self.chat_manager, 'client')
-        assert hasattr(self.chat_manager, 'conversation_history')
-        assert isinstance(self.chat_manager.conversation_history, list)
+        assert hasattr(self.chat_manager, '_conversation_cache')
 
     def test_initialization_without_api_key(self):
         """测试：没有 API Key 时的初始化"""
@@ -132,7 +131,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = None
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         assert response_audio is None
         assert response_text is None
@@ -144,7 +143,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = Mock()
 
         invalid_audio = "not_valid_base64!"
-        response_audio, response_text, error = self.chat_manager.chat(invalid_audio)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(invalid_audio)
 
         assert response_audio is None
         assert response_text is None
@@ -155,7 +154,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = Mock()
 
         empty_audio = ""
-        response_audio, response_text, error = self.chat_manager.chat(empty_audio)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(empty_audio)
 
         assert response_audio is None
         assert response_text is None
@@ -166,7 +165,7 @@ class TestChatManagerUnit:
         """测试：准备消息时使用默认系统提示词"""
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
 
-        messages = self.chat_manager._prepare_messages(audio_data, None)
+        messages, conv_id = self.chat_manager._prepare_messages(audio_data, None)
 
         assert len(messages) == 2  # system + user
         assert messages[0]["role"] == "system"
@@ -180,7 +179,7 @@ class TestChatManagerUnit:
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
         custom_prompt = "You are a helpful assistant."
 
-        messages = self.chat_manager._prepare_messages(audio_data, custom_prompt)
+        messages, conv_id = self.chat_manager._prepare_messages(audio_data, custom_prompt)
 
         assert messages[0]["role"] == "system"
         assert messages[0]["content"] == custom_prompt
@@ -190,13 +189,15 @@ class TestChatManagerUnit:
         """测试：准备消息时包含历史记录"""
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
 
-        # 添加历史
-        self.chat_manager.conversation_history = [
+        # 添加历史到缓存（使用当前会话 ID）
+        self.chat_manager._ensure_current_conversation()
+        conv_id = self.chat_manager.current_conversation_id
+        self.chat_manager._conversation_cache[conv_id] = [
             {"role": "user", "content": "Previous question"},
             {"role": "assistant", "content": "Previous answer"}
         ]
 
-        messages = self.chat_manager._prepare_messages(audio_data, None)
+        messages, returned_conv_id = self.chat_manager._prepare_messages(audio_data, None)
 
         # system + history (2) + current user message
         assert len(messages) == 4
@@ -240,14 +241,15 @@ class TestChatManagerUnit:
         self.chat_manager.client = mock_client
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         assert response_audio is not None
         assert response_text == "Hello! How can I help you?"
         assert error is None
 
-        # 验证历史记录已保存
-        assert len(self.chat_manager.conversation_history) == 2
+        # 验证历史记录已保存（使用 get_history 方法）
+        history = self.chat_manager.get_history()
+        assert len(history) == 2
 
     @patch('backend.chat.OpenAI')
     def test_chat_response_text_only(self, mock_openai):
@@ -268,7 +270,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = mock_client
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         assert response_audio is None
         assert response_text == "Text response only"
@@ -284,7 +286,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = mock_client
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         assert response_audio is None
         assert response_text is None
@@ -300,7 +302,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = mock_client
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         assert response_audio is None
         assert response_text is None  # 没有响应时返回 None
@@ -314,7 +316,7 @@ class TestChatManagerUnit:
 
         # 包含无效字符的 base64
         malformed_audio = "dGVzdA@#$%^&*()"
-        response_audio, response_text, error = self.chat_manager.chat(malformed_audio)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(malformed_audio)
 
         assert response_audio is None
         assert response_text is None
@@ -374,7 +376,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = mock_client
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         assert response_audio is not None
         assert response_text is None  # 没有文本时返回 None
@@ -411,7 +413,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = mock_client
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         assert response_audio is not None
         assert response_text == "Hello there!"
@@ -436,7 +438,7 @@ class TestChatManagerUnit:
         self.chat_manager.client = mock_client
 
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
-        response_audio, response_text, error = self.chat_manager.chat(audio_data)
+        response_audio, response_text, error, _, _ = self.chat_manager.chat(audio_data)
 
         # 应该返回错误
         assert response_audio is None
@@ -512,10 +514,10 @@ class TestChatManagerUnit:
 
     @patch('backend.chat.OpenAI')
     def test_prepare_messages_audio_format(self, mock_openai):
-        """测试：准备消息时音频格式正确"""
+        """测试：准备消息时音频格式正确（默认 wav）"""
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
 
-        messages = self.chat_manager._prepare_messages(audio_data, None)
+        messages, conv_id = self.chat_manager._prepare_messages(audio_data, None)
 
         # 检查用户消息的音频部分
         user_message = messages[-1]
@@ -527,11 +529,110 @@ class TestChatManagerUnit:
         assert user_message["content"][0]["type"] == "text"
         assert user_message["content"][0]["text"] == ""
 
-        # 第二个是音频
+        # 第二个是音频（默认格式是 wav）
         assert user_message["content"][1]["type"] == "input_audio"
         assert "input_audio" in user_message["content"][1]
         assert user_message["content"][1]["input_audio"]["data"] == audio_data
         assert user_message["content"][1]["input_audio"]["format"] == "wav"
+
+    @patch('backend.chat.OpenAI')
+    def test_chat_with_user_transcript(self, mock_openai):
+        """测试：成功转录时返回 user_transcript"""
+        # 创建有效的 PCM16 数据
+        pcm16_samples = b"\x00\x00" * 2400
+        valid_pcm16_base64 = base64.b64encode(pcm16_samples).decode("utf-8")
+
+        # Mock 流式 API 响应
+        mock_delta1 = Mock()
+        mock_delta1.audio = {"transcript": "Hello!"}
+
+        mock_choice1 = Mock()
+        mock_choice1.delta = mock_delta1
+
+        mock_chunk1 = Mock()
+        mock_chunk1.choices = [mock_choice1]
+
+        mock_delta2 = Mock()
+        mock_delta2.audio = {"data": valid_pcm16_base64}
+
+        mock_choice2 = Mock()
+        mock_choice2.delta = mock_delta2
+
+        mock_chunk2 = Mock()
+        mock_chunk2.choices = [mock_choice2]
+
+        mock_client = Mock()
+        mock_client.chat.completions.create.return_value = [mock_chunk1, mock_chunk2]
+
+        # Mock 转录服务
+        mock_ts = Mock()
+        mock_ts.transcribe = Mock(return_value="What is the weather today?")
+
+        self.chat_manager.client = mock_client
+        # 直接设置内部属性来 mock 转录服务
+        self.chat_manager._transcription_service = mock_ts
+
+        audio_data = base64.b64encode(b"test_audio").decode("utf-8")
+        result = self.chat_manager.chat(audio_data)
+
+        # chat() 现在返回 5 个值
+        response_audio, response_text, error, conv_id, user_transcript = result
+
+        assert response_audio is not None
+        assert response_text == "Hello!"
+        assert error is None
+        assert user_transcript == "What is the weather today?"
+
+        # 验证转录被调用
+        mock_ts.transcribe.assert_called_once()
+
+    @patch('backend.chat.OpenAI')
+    def test_chat_transcription_failure_fallback(self, mock_openai):
+        """测试：转录失败时仍然正常聊天"""
+        # 创建有效的 PCM16 数据
+        pcm16_samples = b"\x00\x00" * 2400
+        valid_pcm16_base64 = base64.b64encode(pcm16_samples).decode("utf-8")
+
+        # Mock 流式 API 响应
+        mock_delta1 = Mock()
+        mock_delta1.audio = {"transcript": "Hello!"}
+
+        mock_choice1 = Mock()
+        mock_choice1.delta = mock_delta1
+
+        mock_chunk1 = Mock()
+        mock_chunk1.choices = [mock_choice1]
+
+        mock_delta2 = Mock()
+        mock_delta2.audio = {"data": valid_pcm16_base64}
+
+        mock_choice2 = Mock()
+        mock_choice2.delta = mock_delta2
+
+        mock_chunk2 = Mock()
+        mock_chunk2.choices = [mock_choice2]
+
+        mock_client = Mock()
+        mock_client.chat.completions.create.return_value = [mock_chunk1, mock_chunk2]
+
+        # Mock 转录服务返回 None（转录失败）
+        mock_ts = Mock()
+        mock_ts.transcribe = Mock(return_value=None)
+
+        self.chat_manager.client = mock_client
+        # 直接设置内部属性来 mock 转录服务
+        self.chat_manager._transcription_service = mock_ts
+
+        audio_data = base64.b64encode(b"test_audio").decode("utf-8")
+        result = self.chat_manager.chat(audio_data)
+
+        response_audio, response_text, error, conv_id, user_transcript = result
+
+        assert response_audio is not None
+        assert response_text == "Hello!"
+        assert error is None
+        # 转录失败时 user_transcript 应该为 None
+        assert user_transcript is None
 
 
 class TestChatManagerIntegration:
