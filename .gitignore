@@ -23,3 +23,15 @@ htmlcov/
 # Claude/IDE
 .claude/
 .serena/
+
+# Test screenshots and files
+*.png
+!docs/images/*.png
+test_wav/
+test_e2e_screenshots/
+
+# Runtime data
+data/
+
+# Sensitive config
+config.json
