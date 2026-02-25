@@ -2309,6 +2309,13 @@ async function loadScenario() {
     if (scenarioData) {
         currentScenario = JSON.parse(scenarioData);
         displayScenarioBriefing(currentScenario);
+
+        // 同步场景提示词到 UI（不保存到 localStorage，避免污染用户设置）
+        const scenarioPromptPreview = generateScenarioPromptPreview(currentScenario);
+        state.systemPromptState.currentPrompt = scenarioPromptPreview;
+        elements.mainSystemPrompt.value = scenarioPromptPreview;
+        elements.systemPrompt.value = scenarioPromptPreview;
+        updatePromptDisplay();
     }
 }
 

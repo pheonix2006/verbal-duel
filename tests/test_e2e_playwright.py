@@ -4,8 +4,71 @@ Role-play Agent 端到端测试
 """
 import asyncio
 from playwright.async_api import async_playwright
+from playwright.sync_api import Page, expect
 import os
 import json
+
+
+def test_scenario_prompt_sync_in_practice_mode(page: Page, base_url: str):
+    """测试场景模式下系统提示词 UI 是否正确显示场景提示词
+
+    测试策略：
+    1. 先访问页面让 DOM 加载完成
+    2. 设置 sessionStorage 中的场景数据
+    3. 手动调用 loadScenario() 函数来测试提示词同步功能
+    """
+    # 模拟场景数据（包含所有必要字段）
+    scenario = {
+        "scenario_id": "test-scenario-001",
+        "title": "咖啡店点餐",
+        "setting": "一家温馨的咖啡店",
+        "atmosphere": "轻松愉快",
+        "npc_name": "Barista Emma",
+        "npc_role": "咖啡师",
+        "npc_personality": "友好热情",
+        "npc_speech_style": "口语化、友好",
+        "player_role": "顾客",
+        "primary_goal": "成功点一杯咖啡",
+        "luna_briefing": "欢迎来到咖啡店！",
+        "vocab_booster": []
+    }
+
+    # 访问主页（不带 mode=practice，避免触发 init 中的 loadScenario）
+    page.goto(f"{base_url}/")
+
+    # 等待页面加载完成
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1000)
+
+    # 在 sessionStorage 中设置场景数据
+    scenario_dict_str = json.dumps(scenario, ensure_ascii=False)
+    escaped_json = scenario_dict_str.replace("'", "\\'")
+    page.evaluate(f"sessionStorage.setItem('practiceScenario', '{escaped_json}');")
+
+    # 验证 sessionStorage 设置成功
+    stored_data = page.evaluate("sessionStorage.getItem('practiceScenario')")
+    assert stored_data is not None, "sessionStorage 应该有场景数据"
+
+    # 手动调用 loadScenario() 函数
+    # 这是测试的核心：验证 loadScenario 能正确同步场景提示词到 UI
+    page.evaluate("loadScenario();")
+
+    # 等待一下让 UI 更新
+    page.wait_for_timeout(500)
+
+    # 检查系统提示词预览是否包含场景信息
+    prompt_element = page.locator('#systemPromptPreview')
+    expect(prompt_element).to_be_visible()
+
+    prompt_preview = prompt_element.text_content()
+
+    # 验证提示词包含场景关键词
+    expected_keywords = ['场景', '咖啡店点餐', 'NPC', '咖啡师', '顾客']
+    found_keywords = [kw for kw in expected_keywords if kw in prompt_preview]
+
+    assert found_keywords, \
+        f"提示词预览应包含场景信息，期望关键词: {expected_keywords}，实际内容: {prompt_preview}"
+
 
 async def test_roleplay_flow():
     """测试 Role-play Agent 完整流程"""
@@ -193,6 +256,7 @@ async def test_roleplay_flow():
             await browser.close()
 
     return test_results
+
 
 if __name__ == "__main__":
     asyncio.run(test_roleplay_flow())
