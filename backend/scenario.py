@@ -55,6 +55,51 @@ class Scenario:
         return cls(**data)
 
 
+def normalize_secondary_goals(secondary_goals) -> List[dict]:
+    """规范化 secondary_goals 数据格式
+
+    将不同格式的 secondary_goals 转换为统一的列表套字典格式。
+
+    Args:
+        secondary_goals: 可能是以下格式之一：
+            - Dict[str, str]: {"goal_id": "goal_description", ...}
+            - List[dict]: [{"id": "...", "description": "..."}, ...]
+            - None 或空值
+
+    Returns:
+        List[dict]: 统一的列表格式 [{"id": "...", "description": "..."}, ...]
+    """
+    # 处理 None 或空值
+    if not secondary_goals:
+        return []
+
+    # 如果是字典格式，转换为列表格式
+    if isinstance(secondary_goals, dict):
+        return [
+            {"id": key, "description": value}
+            for key, value in secondary_goals.items()
+        ]
+
+    # 如果是列表格式，确保每个项都有必要的字段
+    if isinstance(secondary_goals, list):
+        normalized = []
+        for idx, item in enumerate(secondary_goals):
+            # 确保每个项都是字典
+            if not isinstance(item, dict):
+                continue
+
+            # 为缺失字段提供默认值
+            normalized_item = {
+                "id": item.get("id", f"goal_{idx}"),
+                "description": item.get("description", "")
+            }
+            normalized.append(normalized_item)
+        return normalized
+
+    # 其他类型返回空列表
+    return []
+
+
 class ScenarioManager:
     """场景管理器"""
 
