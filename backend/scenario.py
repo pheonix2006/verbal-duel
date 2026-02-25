@@ -2,7 +2,7 @@
 import json
 import uuid
 from datetime import datetime
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Union, Any
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
@@ -28,9 +28,9 @@ class Scenario:
     player_constraints: List[str] = field(default_factory=list)
     primary_goal: str = ""
     primary_success_criteria: str = ""
-    secondary_goals: List[dict] = field(default_factory=list)
+    secondary_goals: Any = field(default_factory=dict)
     hidden_goal: Optional[dict] = None
-    vocab_booster: List[dict] = field(default_factory=list)
+    vocab_booster: Any = field(default_factory=list)
     luna_briefing: str = ""
     luna_tips: List[str] = field(default_factory=list)
     cultural_notes: List[str] = field(default_factory=list)
@@ -136,6 +136,17 @@ class ScenarioManager:
             self._save_scenarios()
             return True
         return False
+
+    def save_scenario(self, scenario: Scenario) -> None:
+        """保存或更新场景
+
+        如果场景已存在，将覆盖原有数据。
+
+        Args:
+            scenario: 要保存的场景对象
+        """
+        self._scenarios[scenario.scenario_id] = scenario
+        self._save_scenarios()
 
 
 class ScenarioGenerator:

@@ -4,7 +4,8 @@
 // 状态管理
 const state = {
     currentScenario: null,
-    scenarios: []
+    scenarios: [],
+    isScenarioSaved: false  // 追踪当前场景是否已保存
 };
 
 // DOM 元素
@@ -62,14 +63,21 @@ elements.drawButton.addEventListener('click', async () => {
 });
 
 // 开始练习
-elements.startPracticeBtn.addEventListener('click', () => {
+elements.startPracticeBtn.addEventListener('click', async () => {
     if (state.currentScenario) {
+        // 如果还没保存，先保存
+        if (!state.isScenarioSaved) {
+            await saveCurrentScenario();
+        }
         // 将场景信息存储到 sessionStorage
         sessionStorage.setItem('practiceScenario', JSON.stringify(state.currentScenario));
         // 跳转到对话页面
         window.location.href = '/?mode=practice';
     }
 });
+
+// 保存按钮点击
+elements.saveScenarioBtn.addEventListener('click', saveCurrentScenario);
 
 // 重新抽卡
 elements.redrawBtn.addEventListener('click', async () => {
@@ -115,6 +123,10 @@ async function drawScenario() {
         // 显示结果
         displayScenarioCard(scenario);
 
+        // 重置保存状态
+        state.isScenarioSaved = false;
+        updateSaveButton();
+
     } catch (error) {
         console.error('抽卡失败:', error);
         alert('抽卡失败，请检查网络连接和 API 配置');
@@ -136,6 +148,45 @@ function displayScenarioCard(scenario) {
     document.getElementById('primaryGoal').textContent = scenario.primary_goal;
 
     elements.drawResult.classList.remove('hidden');
+}
+
+// 更新保存按钮状态
+function updateSaveButton() {
+    const btn = elements.saveScenarioBtn;
+    if (state.isScenarioSaved) {
+        btn.textContent = '已保存 ✓';
+        btn.disabled = true;
+        btn.classList.add('saved');
+    } else {
+        btn.textContent = '保存到场景库';
+        btn.disabled = false;
+        btn.classList.remove('saved');
+    }
+}
+
+// 保存场景到库
+async function saveCurrentScenario() {
+    if (!state.currentScenario || state.isScenarioSaved) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/scenarios/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state.currentScenario)
+        });
+
+        if (response.ok) {
+            state.isScenarioSaved = true;
+            updateSaveButton();
+        } else {
+            alert('保存失败，请重试');
+        }
+    } catch (error) {
+        console.error('保存场景失败:', error);
+        alert('保存失败，请检查网络连接');
+    }
 }
 
 // 获取难度文本

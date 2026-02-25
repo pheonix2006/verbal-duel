@@ -1,6 +1,6 @@
 """
 FastAPI 主入口
-语音对话 Web 
+语音对话 Web
 应用的 API 服务
 """
 
@@ -8,7 +8,8 @@ import json
 import logging
 import os
 from datetime import datetime
-from typing import Optional, List, Dict
+from pydantic import Field, field_validator
+from typing import Optional, List, Dict, Union, Any
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -144,6 +145,47 @@ class ScenarioChatRequest(BaseModel):
     scenario_id: str
     system_prompt: Optional[str] = None
     audio_format: str = "webm"
+
+
+class ScenarioSaveRequest(BaseModel):
+    """场景保存请求模型
+
+    用于前端手动保存场景到场景库。
+    字段与 backend.scenario.Scenario dataclass 保持一致。
+    """
+    model_config = {"extra": "allow"}  # 允许额外字段
+
+    # 必填字段
+    scenario_id: str
+    title: str
+    setting: str
+    npc_name: str
+    npc_role: str
+
+    # 可选字段（有默认值）
+    atmosphere: str = ""
+    npc_personality: str = ""
+    npc_hidden_motive: str = ""
+    npc_speech_style: str = ""
+    npc_opening_line: str = ""
+    player_role: str = ""
+    player_background: str = ""
+    player_constraints: List[str] = []
+    primary_goal: str = ""
+    primary_success_criteria: str = ""
+    # 使用 Any 类型来接受任何 JSON 值（不验证内部结构）
+    secondary_goals: Any = None
+    hidden_goal: Optional[dict] = None
+    vocab_booster: Any = None
+    luna_briefing: str = ""
+    luna_tips: List[str] = []
+    cultural_notes: List[str] = []
+    difficulty_tier: str = "intermediate"
+    tags: List[str] = []
+    version: str = "1.0.0"
+    created_at: str = ""
+    user_rating: Optional[float] = None
+    play_count: int = 0
 
 
 class NotebookEntryRequest(BaseModel):
@@ -495,10 +537,9 @@ def get_scenario_endpoint(scenario_id: str):
 
 @app.post("/api/scenarios/generate")
 def generate_scenario(request: ScenarioGenerateRequest):
-    """生成新场景"""
+    """生成新场景（不自动保存）"""
     try:
         generator = get_scenario_generator()
-        manager = get_scenario_manager()
 
         scenario = generator.generate(
             user_preference=request.preference,
@@ -506,10 +547,7 @@ def generate_scenario(request: ScenarioGenerateRequest):
             scenario_type=request.scenario_type
         )
 
-        # 保存到场景库
-        manager._scenarios[scenario.scenario_id] = scenario
-        manager._save_scenarios()
-
+        # 不再自动保存，只返回场景数据
         return scenario.to_dict()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -523,6 +561,25 @@ def delete_scenario_endpoint(scenario_id: str):
     if not success:
         raise HTTPException(status_code=404, detail="场景不存在")
     return {"success": True}
+
+
+@app.post("/api/scenarios/save")
+def save_scenario(request: ScenarioSaveRequest):
+    """保存场景到场景库
+
+    允许前端手动保存场景。如果场景已存在，将覆盖原有数据。
+    """
+    from backend.scenario import Scenario
+
+    manager = get_scenario_manager()
+
+    # 从请求数据创建 Scenario 对象
+    scenario = Scenario(**request.model_dump())
+
+    # 保存到场景库（如果已存在则覆盖）
+    manager.save_scenario(scenario)
+
+    return {"success": True, "scenario_id": scenario.scenario_id}
 
 
 @app.post("/api/scenario-chat")

@@ -1935,6 +1935,19 @@ html {
     cursor: pointer;
 }
 
+/* 保存按钮已保存状态 */
+.secondary-btn.saved {
+    background-color: #28a745;
+    color: white;
+    cursor: default;
+    opacity: 0.8;
+}
+
+.secondary-btn.saved:hover {
+    background-color: #28a745;
+    transform: none;
+}
+
 /* 加载状态 */
 .loading-state {
     text-align: center;
