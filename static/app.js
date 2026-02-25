@@ -2372,26 +2372,30 @@ function displayScenarioBriefing(scenario) {
  */
 function generateScenarioPromptPreview(scenario) {
     // 生成与后端 main.py:585-701 对应的提示词预览
+    if (!scenario) {
+        return '场景信息不可用';
+    }
+
     const parts = [];
 
     parts.push(`【场景练习模式】`);
-    parts.push(`场景: ${scenario.title}`);
-    parts.push(`设定: ${scenario.setting}`);
+    parts.push(`场景: ${scenario.title || '未知场景'}`);
+    parts.push(`设定: ${scenario.setting || '无'}`);
 
     if (scenario.atmosphere) {
         parts.push(`氛围: ${scenario.atmosphere}`);
     }
 
     parts.push(`---`);
-    parts.push(`NPC: ${scenario.npc_name} (${scenario.npc_role})`);
-    parts.push(`性格: ${scenario.npc_personality}`);
+    parts.push(`NPC: ${scenario.npc_name || '未知'} (${scenario.npc_role || '未知角色'})`);
+    parts.push(`性格: ${scenario.npc_personality || '未知'}`);
 
     if (scenario.npc_speech_style) {
         parts.push(`说话风格: ${scenario.npc_speech_style}`);
     }
 
     parts.push(`---`);
-    parts.push(`你扮演: ${scenario.player_role}`);
+    parts.push(`你扮演: ${scenario.player_role || '未知角色'}`);
 
     if (scenario.primary_goal) {
         parts.push(`目标: ${scenario.primary_goal}`);
