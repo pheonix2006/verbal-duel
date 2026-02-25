@@ -14,6 +14,8 @@ import logging
 from dataclasses import dataclass, field, asdict
 from typing import Optional, List, Dict, Any
 
+from backend.scenario import normalize_secondary_goals
+
 
 logger = logging.getLogger(__name__)
 
@@ -869,7 +871,7 @@ class ShadowEvaluator:
             })
 
         # 次要目标
-        secondary_goals = scenario.get('secondary_goals', [])
+        secondary_goals = normalize_secondary_goals(scenario.get('secondary_goals', []))
         secondary_achieved = 0
         for goal in secondary_goals:
             status = self.objective_tracker.check_secondary_goal(user_transcript, goal)

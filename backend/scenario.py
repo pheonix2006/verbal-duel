@@ -62,12 +62,13 @@ def normalize_secondary_goals(secondary_goals) -> List[dict]:
 
     Args:
         secondary_goals: 可能是以下格式之一：
+            - Dict[str, dict]: {1: {"id": "...", "description": "...", ...}, ...}
             - Dict[str, str]: {"goal_id": "goal_description", ...}
-            - List[dict]: [{"id": "...", "description": "..."}, ...]
+            - List[dict]: [{"id": "...", "description": "...", ...}, ...]
             - None 或空值
 
     Returns:
-        List[dict]: 统一的列表格式 [{"id": "...", "description": "..."}, ...]
+        List[dict]: 统一的列表格式 [{"id": "...", "description": "...", ...}, ...]
     """
     # 处理 None 或空值
     if not secondary_goals:
@@ -75,10 +76,18 @@ def normalize_secondary_goals(secondary_goals) -> List[dict]:
 
     # 如果是字典格式，转换为列表格式
     if isinstance(secondary_goals, dict):
-        return [
-            {"id": key, "description": value}
-            for key, value in secondary_goals.items()
-        ]
+        result = []
+        for key, value in secondary_goals.items():
+            # 如果值是字典，保留所有字段并确保有 id
+            if isinstance(value, dict):
+                item = dict(value)  # 复制以避免修改原始数据
+                if "id" not in item:
+                    item["id"] = key
+                result.append(item)
+            else:
+                # 简单的字符串值格式
+                result.append({"id": key, "description": str(value)})
+        return result
 
     # 如果是列表格式，确保每个项都有必要的字段
     if isinstance(secondary_goals, list):
@@ -88,11 +97,12 @@ def normalize_secondary_goals(secondary_goals) -> List[dict]:
             if not isinstance(item, dict):
                 continue
 
-            # 为缺失字段提供默认值
-            normalized_item = {
-                "id": item.get("id", f"goal_{idx}"),
-                "description": item.get("description", "")
-            }
+            # 保留原始项的所有字段，只补充缺失的
+            normalized_item = dict(item)
+            if "id" not in normalized_item:
+                normalized_item["id"] = f"goal_{idx}"
+            if "description" not in normalized_item:
+                normalized_item["description"] = ""
             normalized.append(normalized_item)
         return normalized
 

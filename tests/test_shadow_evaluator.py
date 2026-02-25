@@ -604,6 +604,43 @@ class TestEdgeCases:
         )
         assert isinstance(status, ObjectiveStatus)
 
+    def test_evaluate_with_dict_format_secondary_goals(self):
+        """测试字典格式的 secondary_goals 兼容性
+
+        当 secondary_goals 存储为 {1: {...}, 2: {...}} 格式时，
+        evaluate_conversation 应该正确处理而不是迭代键。
+        """
+        evaluator = ShadowEvaluator()
+        # 模拟从数据库加载的字典格式 secondary_goals
+        scenario_with_dict_goals = {
+            "primary_goal": "Get a refund",
+            "secondary_goals": {
+                "1": {
+                    "id": "polite_persistence",
+                    "description": "Use polite phrases",
+                    "evaluation_hint": {"min_occurrences": 1}
+                },
+                "2": {
+                    "id": "no_filler_words",
+                    "description": "Avoid filler words",
+                    "evaluation_hint": {"tolerance_threshold": 2}
+                }
+            }
+        }
+        # 这个调用不应该抛出异常
+        result = evaluator.evaluate_conversation(
+            user_audio=None,
+            user_transcript="I would appreciate a refund, please.",
+            npc_response="I'll process that for you.",
+            scenario=scenario_with_dict_goals
+        )
+        # 验证结果包含 objectives
+        assert isinstance(result, dict)
+        assert "objectives" in result
+        # 验证次要目标被正确处理
+        assert "polite_persistence" in result["objectives"] or \
+               any("polite" in str(k).lower() for k in result["objectives"].keys())
+
 
 # ============== API 端点测试 ==============
 
