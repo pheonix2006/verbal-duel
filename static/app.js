@@ -2366,6 +2366,41 @@ function displayScenarioBriefing(scenario) {
 }
 
 /**
+ * 生成场景提示词预览文本（用于前端 UI 显示）
+ * @param {Object} scenario - 场景数据
+ * @returns {string} 场景提示词预览（简化版）
+ */
+function generateScenarioPromptPreview(scenario) {
+    // 生成与后端 main.py:585-701 对应的提示词预览
+    const parts = [];
+
+    parts.push(`【场景练习模式】`);
+    parts.push(`场景: ${scenario.title}`);
+    parts.push(`设定: ${scenario.setting}`);
+
+    if (scenario.atmosphere) {
+        parts.push(`氛围: ${scenario.atmosphere}`);
+    }
+
+    parts.push(`---`);
+    parts.push(`NPC: ${scenario.npc_name} (${scenario.npc_role})`);
+    parts.push(`性格: ${scenario.npc_personality}`);
+
+    if (scenario.npc_speech_style) {
+        parts.push(`说话风格: ${scenario.npc_speech_style}`);
+    }
+
+    parts.push(`---`);
+    parts.push(`你扮演: ${scenario.player_role}`);
+
+    if (scenario.primary_goal) {
+        parts.push(`目标: ${scenario.primary_goal}`);
+    }
+
+    return parts.join('\n');
+}
+
+/**
  * 发送场景对话请求
  * @param {string} audioBase64 - base64 编码的音频数据
  */
