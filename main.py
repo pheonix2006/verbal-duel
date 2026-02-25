@@ -635,11 +635,15 @@ def scenario_chat(request: ScenarioChatRequest):
         objectives_parts.append(obj_text)
 
     if scenario.secondary_goals:
-        secondary_text = "\n".join(
-            f"- {g.get('description', g.get('id', '未知目标'))}"
-            for g in scenario.secondary_goals
-        )
-        objectives_parts.append(f"次要挑战目标：\n{secondary_text}")
+        # 规范化数据格式（兼容字典和列表两种格式）
+        from backend.scenario import normalize_secondary_goals
+        normalized_goals = normalize_secondary_goals(scenario.secondary_goals)
+        if normalized_goals:
+            secondary_text = "\n".join(
+                f"- {g.get('description') or g.get('id') or '未知目标'}"
+                for g in normalized_goals
+            )
+            objectives_parts.append(f"次要挑战目标：\n{secondary_text}")
 
     if objectives_parts:
         prompt_parts.append(f"""
