@@ -1693,21 +1693,26 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # ============== 主函数 ==============
 
-def kill_processes_on_port(port: int) -> None:
+def get_pids_on_port(port: int) -> set:
     """
-    终止占用指定端口的进程
-    
+    获取占用指定端口的进程 PID 集合
+    使用精确正则匹配，避免误匹配相似端口
+
     Args:
-        port: 要清理的端口号
+        port: 要检查的端口号
+
+    Returns:
+        占用该端口的进程 PID 集合（int 类型）
     """
     import subprocess
     import platform
-    
+    import re
+
     system = platform.system()
-    
+    pids = set()
+
     try:
         if system == "Windows":
-            # Windows: 使用 netstat 和 taskkill
             result = subprocess.run(
                 ["netstat", "-ano"],
                 capture_output=True,
@@ -1715,51 +1720,155 @@ def kill_processes_on_port(port: int) -> None:
                 encoding="gbk",
                 errors="ignore"
             )
-            
-            lines = result.stdout.split("\n")
-            pids_to_kill = set()
-            
-            for line in lines:
-                if f":{port}" in line and "LISTENING" in line:
+            # 精确匹配端口：确保端口后面是空白或冒号
+            pattern = re.compile(rf":{port}\s")
+            for line in result.stdout.split("\n"):
+                if pattern.search(line) and "LISTENING" in line:
                     parts = line.split()
                     if len(parts) >= 5:
                         pid = parts[-1]
                         if pid.isdigit():
-                            pids_to_kill.add(pid)
-            
-            for pid in pids_to_kill:
-                try:
-                    subprocess.run(
-                        ["taskkill", "/F", "/PID", pid],
-                        capture_output=True,
-                        text=True
-                    )
-                    print(f"已终止进程 PID={pid} (端口 {port})")
-                except Exception as e:
-                    print(f"终止进程 {pid} 失败: {e}")
-                    
+                            pids.add(int(pid))
         else:
-            # Linux/Mac: 使用 lsof
             result = subprocess.run(
                 ["lsof", "-t", "-i", f":{port}"],
                 capture_output=True,
                 text=True
             )
-            
-            pids = result.stdout.strip().split("\n")
-            for pid in pids:
+            for pid in result.stdout.strip().split("\n"):
                 if pid.isdigit():
-                    try:
-                        subprocess.run(
-                            ["kill", "-9", pid],
-                            capture_output=True
-                        )
-                        print(f"已终止进程 PID={pid} (端口 {port})")
-                    except Exception as e:
-                        print(f"终止进程 {pid} 失败: {e}")
-                        
+                    pids.add(int(pid))
     except Exception as e:
-        print(f"清理端口 {port} 时出错: {e}")
+        print(f"获取端口 {port} 的进程信息时出错: {e}")
+
+    return pids
+
+
+def is_port_free(port: int) -> bool:
+    """
+    检查端口是否已释放
+
+    Args:
+        port: 要检查的端口号
+
+    Returns:
+        True 如果端口空闲，False 如果被占用
+    """
+    return len(get_pids_on_port(port)) == 0
+
+
+def _process_exists(pid: int) -> bool:
+    """
+    检查进程是否真实存在（Windows）
+
+    Args:
+        pid: 进程 ID
+
+    Returns:
+        True 如果进程存在，False 如果不存在
+    """
+    import subprocess
+    try:
+        # 使用 tasklist 检查进程是否存在
+        result = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+        # 如果进程存在，输出会包含 PID
+        # 如果不存在，输出会是 "INFO: No tasks are running..."
+        return str(pid) in result.stdout and "No tasks" not in result.stdout
+    except Exception:
+        return False
+
+
+def kill_processes_on_port(port: int, max_retries: int = 3, retry_delay: float = 0.5) -> bool:
+    """
+    终止占用指定端口的进程（包括进程树）
+
+    Args:
+        port: 要清理的端口号
+        max_retries: 最大重试次数
+        retry_delay: 重试间隔（秒）
+
+    Returns:
+        True 如果成功清理，False 如果清理失败
+    """
+    import subprocess
+    import platform
+    import time
+
+    system = platform.system()
+
+    for attempt in range(max_retries):
+        pids = get_pids_on_port(port)
+
+        if not pids:
+            print(f"端口 {port} 已空闲")
+            return True
+
+        try:
+            if system == "Windows":
+                for pid in pids:
+                    # 先检查进程是否真实存在（避免幽灵 netstat 条目导致超时）
+                    if not _process_exists(pid):
+                        print(f"跳过幽灵进程 PID={pid} (进程已不存在)")
+                        continue
+
+                    try:
+                        # 使用 /T 参数杀灭整个进程树，添加超时防止卡死
+                        result = subprocess.run(
+                            ["taskkill", "/F", "/T", "/PID", str(pid)],
+                            capture_output=True,
+                            text=True,
+                            timeout=10  # 10 秒超时
+                        )
+                        if result.returncode == 0:
+                            print(f"已终止进程树 PID={pid} (端口 {port})")
+                        else:
+                            print(f"终止进程 {pid} 失败: {result.stderr}")
+                    except subprocess.TimeoutExpired:
+                        print(f"终止进程 {pid} 超时，可能进程无响应")
+                    except Exception as e:
+                        print(f"终止进程 {pid} 时出错: {e}")
+            else:
+                # Linux/Mac: 先尝试获取并杀子进程
+                for pid in pids:
+                    try:
+                        # 获取子进程
+                        children_result = subprocess.run(
+                            ["pgrep", "-P", str(pid)],
+                            capture_output=True,
+                            text=True
+                        )
+                        child_pids = [int(p) for p in children_result.stdout.strip().split("\n") if p.isdigit()]
+
+                        # 先杀子进程
+                        for child_pid in child_pids:
+                            subprocess.run(["kill", "-9", str(child_pid)], capture_output=True)
+
+                        # 再杀主进程
+                        subprocess.run(["kill", "-9", str(pid)], capture_output=True)
+                        print(f"已终止进程树 PID={pid} (端口 {port})")
+                    except Exception as e:
+                        print(f"终止进程 {pid} 时出错: {e}")
+
+            # 等待端口释放
+            time.sleep(retry_delay)
+
+            # 验证端口是否已释放
+            if is_port_free(port):
+                print(f"端口 {port} 已成功释放")
+                return True
+            else:
+                print(f"端口 {port} 仍被占用，重试 {attempt + 1}/{max_retries}")
+
+        except Exception as e:
+            print(f"清理端口 {port} 时出错: {e}")
+
+    print(f"警告: 未能完全清理端口 {port}")
+    return False
 
 def main():
     """启动服务器"""
@@ -1768,7 +1877,7 @@ def main():
     config = get_config()
     
     # 清理占用端口的进程
-    PORT = 8001
+    PORT = 8002
     print(f"正在检查端口 {PORT}...")
     kill_processes_on_port(PORT)
     time.sleep(1)  # 等待端口释放
