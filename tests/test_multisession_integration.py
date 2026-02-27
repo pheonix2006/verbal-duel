@@ -14,9 +14,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import database
-from backend.chat import get_chat_manager, reset_chat_manager
-from backend.database import Base, create_conversation, create_message
+from src.voice_chat.core import database
+from src.voice_chat.services.chat import get_chat_manager, reset_chat_manager
+from src.voice_chat.core.database import Base, create_conversation, create_message
 
 # 创建临时数据库目录
 TEMP_DB_DIR = tempfile.mkdtemp()
@@ -90,7 +90,7 @@ class TestMultisessionIntegration:
 
     def test_chat_manager_has_current_conversation_id(self):
         """测试：ChatManager 有 current_conversation_id 属性"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
         assert hasattr(manager, 'current_conversation_id')
         assert hasattr(manager, '_conversation_cache')
@@ -98,7 +98,7 @@ class TestMultisessionIntegration:
 
     def test_set_current_conversation(self):
         """测试：设置当前会话"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         # 创建会话
@@ -112,7 +112,7 @@ class TestMultisessionIntegration:
 
     def test_set_current_conversation_not_found(self):
         """测试：设置不存在的会话返回 False"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         result = manager.set_current_conversation("non-existent-id")
@@ -121,7 +121,7 @@ class TestMultisessionIntegration:
 
     def test_ensure_current_conversation_creates_new(self):
         """测试：没有当前会话时自动创建"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         # 确保没有当前会话
@@ -136,7 +136,7 @@ class TestMultisessionIntegration:
 
     def test_prepare_messages_with_conversation_id(self):
         """测试：使用指定会话 ID 准备消息"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         # 创建会话
@@ -152,7 +152,7 @@ class TestMultisessionIntegration:
 
     def test_conversation_cache(self):
         """测试：会话缓存功能"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         # 创建会话并添加消息
@@ -169,7 +169,7 @@ class TestMultisessionIntegration:
 
     def test_clear_history_uses_current_conversation(self):
         """测试：清空历史使用当前会话"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         # 创建会话并添加消息
@@ -188,7 +188,7 @@ class TestMultisessionIntegration:
 
     def test_get_history_summary_with_conversation(self):
         """测试：获取指定会话的历史摘要"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         # 创建会话并添加消息
@@ -207,7 +207,7 @@ class TestMultisessionIntegration:
 
     def test_multiple_conversations_isolated(self):
         """测试：多个会话之间隔离"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         manager = ChatManager()
 
         # 创建两个会话
@@ -233,7 +233,7 @@ class TestMultisessionIntegration:
 
     def test_audio_file_saved_to_conversation_directory(self):
         """测试：音频文件保存到会话目录"""
-        from backend.chat import ChatManager
+        from src.voice_chat.services.chat import ChatManager
         import os
 
         manager = ChatManager()

@@ -15,9 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from fastapi.testclient import TestClient
-from main import app
-from backend.chat import reset_chat_manager
-from backend.config import reset_config
+from src.voice_chat.main import app
+from src.voice_chat.services.chat import reset_chat_manager
+from src.voice_chat.core.config import reset_config
 
 
 # ============== 测试常量 ==============
@@ -92,7 +92,7 @@ class TestRootEndpoint:
         assert response.headers["content-type"] == "text/html; charset=utf-8"
         assert "<html>" in response.text or "Voice Chat" in response.text
 
-    @patch('main.STATIC_DIR')
+    @patch('src.voice_chat.main.STATIC_DIR')
     def test_root_with_missing_static_file(self, mock_static_dir):
         """测试：当静态文件不存在时返回默认页面"""
         from pathlib import Path
@@ -130,8 +130,8 @@ class TestHealthEndpoint:
 
         return mock_config, mock_chat_manager
 
-    @patch('main.get_config')
-    @patch('main.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
     def test_health_check_returns_200(self, mock_get_chat_manager, mock_get_config):
         """测试：健康检查返回 200"""
         self._setup_mock_config_and_chat_manager(mock_get_config, mock_get_chat_manager)
@@ -142,8 +142,8 @@ class TestHealthEndpoint:
         mock_get_config.assert_called_once()
         mock_get_chat_manager.assert_called_once()
 
-    @patch('main.get_config')
-    @patch('main.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
     def test_health_check_response_structure(self, mock_get_chat_manager, mock_get_config):
         """测试：健康检查响应结构正确"""
         self._setup_mock_config_and_chat_manager(mock_get_config, mock_get_chat_manager)
@@ -156,8 +156,8 @@ class TestHealthEndpoint:
         assert HEALTH_TIMESTAMP_KEY in data
         assert HEALTH_SERVICES_KEY in data
 
-    @patch('main.get_config')
-    @patch('main.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
     def test_health_check_services_status(self, mock_get_chat_manager, mock_get_config):
         """测试：健康检查服务状态"""
         self._setup_mock_config_and_chat_manager(mock_get_config, mock_get_chat_manager)
@@ -194,7 +194,7 @@ class TestConfigEndpoint:
         mock_get_config.return_value = mock_config
         return mock_config
 
-    @patch('main.get_config')
+    @patch('src.voice_chat.main.get_config')
     def test_config_returns_200(self, mock_get_config):
         """测试：配置端点返回 200"""
         self._setup_mock_config(mock_get_config)
@@ -204,7 +204,7 @@ class TestConfigEndpoint:
         assert response.status_code == STATUS_CODE_OK
         mock_get_config.assert_called_once()
 
-    @patch('main.get_config')
+    @patch('src.voice_chat.main.get_config')
     def test_config_hides_api_key(self, mock_get_config):
         """测试：配置不暴露 API Key"""
         self._setup_mock_config(mock_get_config, api_key="secret_key")
@@ -218,7 +218,7 @@ class TestConfigEndpoint:
         assert isinstance(data[CONFIG_HAS_API_KEY_KEY], bool)
         assert data[CONFIG_HAS_API_KEY_KEY] is True  # 因为我们 mock 了 key
 
-    @patch('main.get_config')
+    @patch('src.voice_chat.main.get_config')
     def test_config_response_structure(self, mock_get_config):
         """测试：配置响应结构正确"""
         self._setup_mock_config(mock_get_config)
@@ -233,7 +233,7 @@ class TestConfigEndpoint:
         assert CONFIG_CONVERT_AUDIO_BACKEND_KEY in data
         assert CONFIG_AUDIO_FORMAT_KEY in data
 
-    @patch('main.get_config')
+    @patch('src.voice_chat.main.get_config')
     def test_config_values_are_strings(self, mock_get_config):
         """测试：配置值是字符串类型"""
         self._setup_mock_config(mock_get_config)
@@ -309,8 +309,8 @@ class TestExportEndpoint:
         """每个测试方法后的清理"""
         reset_chat_manager()
 
-    @patch('main.get_chat_manager')
-    @patch('main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
     def test_export_returns_200(self, mock_get_config, mock_get_chat_manager):
         """测试：导出端点返回 200"""
         # Mock 聊天管理器和配置
@@ -328,8 +328,8 @@ class TestExportEndpoint:
         mock_get_chat_manager.assert_called_once()
         mock_get_config.assert_called_once()
 
-    @patch('main.get_chat_manager')
-    @patch('main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
     def test_export_response_structure(self, mock_get_config, mock_get_chat_manager):
         """测试：导出响应结构正确"""
         # Mock 聊天管理器和配置
@@ -349,8 +349,8 @@ class TestExportEndpoint:
         assert CONFIG_MODEL_KEY in data
         assert EXPORT_TOTAL_MESSAGES_KEY in data
 
-    @patch('main.get_chat_manager')
-    @patch('main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
     def test_export_conversations_is_list(self, mock_get_config, mock_get_chat_manager):
         """测试：导出的对话记录是列表"""
         # Mock 聊天管理器和配置
@@ -367,8 +367,8 @@ class TestExportEndpoint:
 
         assert isinstance(data[EXPORT_CONVERSATIONS_KEY], list)
 
-    @patch('main.get_chat_manager')
-    @patch('main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
     def test_export_includes_timestamp(self, mock_get_config, mock_get_chat_manager):
         """测试：导出包含时间戳"""
         # Mock 聊天管理器和配置
@@ -386,8 +386,8 @@ class TestExportEndpoint:
         assert data["export_time"] is not None
         assert isinstance(data["export_time"], str)
 
-    @patch('main.get_chat_manager')
-    @patch('main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
     def test_export_total_matches_length(self, mock_get_config, mock_get_chat_manager):
         """测试：导出的消息总数匹配"""
         # Mock 聊天历史
@@ -410,8 +410,8 @@ class TestExportEndpoint:
         assert data["total_messages"] == len(data["conversations"])
         assert data["total_messages"] == 2
 
-    @patch('main.get_chat_manager')
-    @patch('main.get_config')
+    @patch('src.voice_chat.services.chat.get_chat_manager')
+    @patch('src.voice_chat.main.get_config')
     def test_export_with_empty_history(self, mock_get_config, mock_get_chat_manager):
         """测试：空历史记录的导出"""
         # 确保历史为空
@@ -682,8 +682,8 @@ class TestReloadConfigEndpoint:
         assert "message" in data
 
     @patch('backend.audio.reset_audio_processor')
-    @patch('main.reset_chat_manager')
-    @patch('main.reset_config')
+    @patch('src.voice_chat.main.reset_chat_manager')
+    @patch('src.voice_chat.main.reset_config')
     def test_reload_config_response_message(self, mock_reset_config, mock_reset_chat, mock_reset_audio):
         """测试：重新加载配置响应消息"""
         response = self.client.post(ENDPOINT_RELOAD_CONFIG)
@@ -696,8 +696,8 @@ class TestReloadConfigEndpoint:
         mock_reset_audio.assert_called_once()
 
     @patch('backend.audio.reset_audio_processor')
-    @patch('main.reset_chat_manager')
-    @patch('main.reset_config')
+    @patch('src.voice_chat.main.reset_chat_manager')
+    @patch('src.voice_chat.main.reset_config')
     def test_reload_config_handles_reset_failures(self, mock_reset_config, mock_reset_chat, mock_reset_audio):
         """测试：重新加载配置处理重置失败的情况"""
         # 模拟 reset_config 抛出异常
@@ -784,7 +784,7 @@ class TestStaticFiles:
 
     def test_static_files_mounted(self):
         """测试：静态文件目录已挂载"""
-        from main import STATIC_DIR
+        from src.voice_chat.main import STATIC_DIR
 
         if STATIC_DIR.exists():
             # 尝试访问静态文件
@@ -794,7 +794,7 @@ class TestStaticFiles:
 
     def test_static_file_access(self):
         """测试：可以访问静态文件"""
-        from main import STATIC_DIR
+        from src.voice_chat.main import STATIC_DIR
         from pathlib import Path
 
         index_path = STATIC_DIR / "index.html"

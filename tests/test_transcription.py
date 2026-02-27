@@ -27,7 +27,7 @@ class TestTranscriptionServiceUnit:
         场景：Mock OpenAI client 返回转录结果
         预期：返回正确的转录文字
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         # 创建 mock client
         mock_client = Mock()
@@ -65,7 +65,7 @@ class TestTranscriptionServiceUnit:
         场景：API 调用抛出异常
         预期：返回 None（优雅降级）
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         # 创建 mock client，模拟 API 错误
         mock_client = Mock()
@@ -90,7 +90,7 @@ class TestTranscriptionServiceUnit:
         场景：传入空数据或无效数据
         预期：返回 None
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         service = TranscriptionService(client=mock_client)
@@ -110,7 +110,7 @@ class TestTranscriptionServiceUnit:
         场景：传入 webm 格式
         预期：自动转换为 wav 格式调用 API
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_message = Mock()
@@ -142,7 +142,7 @@ class TestTranscriptionServiceUnit:
         场景：传入 wav 格式
         预期：正确调用 API
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_message = Mock()
@@ -173,7 +173,7 @@ class TestTranscriptionServiceUnit:
         场景：传入 mp3 格式
         预期：正确调用 API
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_message = Mock()
@@ -198,7 +198,7 @@ class TestTranscriptionServiceUnit:
         场景：使用自定义模型名称
         预期：使用指定的模型
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_message = Mock()
@@ -225,7 +225,7 @@ class TestTranscriptionServiceUnit:
         场景：API 返回空的选择列表
         预期：返回 None
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_response = Mock()
@@ -246,7 +246,7 @@ class TestTranscriptionServiceUnit:
         场景：转录结果只有空白字符
         预期：返回 None
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_message = Mock()
@@ -271,7 +271,7 @@ class TestTranscriptionServiceUnit:
         场景：API 调用超时
         预期：返回 None（优雅降级）
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_client.chat.completions.create.side_effect = TimeoutError("Network timeout")
@@ -290,7 +290,7 @@ class TestTranscriptionServiceUnit:
         场景：API 返回 429 限流错误
         预期：返回 None（优雅降级）
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_client.chat.completions.create.side_effect = Exception("Rate limit exceeded")
@@ -309,7 +309,7 @@ class TestTranscriptionServiceUnit:
         场景：不传入格式参数
         预期：使用默认的 wav 格式
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
         mock_message = Mock()
@@ -341,7 +341,7 @@ class TestTranscriptionServiceUnit:
         场景：创建服务实例
         预期：正确设置客户端和模型
         """
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.services.transcription import TranscriptionService
 
         mock_client = Mock()
 
@@ -367,8 +367,8 @@ class TestTranscriptionServiceIntegration:
         预期：返回转录结果
         """
         from openai import OpenAI
-        from backend.config import get_config
-        from backend.transcription import TranscriptionService
+        from src.voice_chat.core.config import get_config
+        from src.voice_chat.services.transcription import TranscriptionService
 
         config = get_config()
 

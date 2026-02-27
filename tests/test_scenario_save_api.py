@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from fastapi.testclient import TestClient
-from main import app
+from src.voice_chat.main import app
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ class TestSaveScenarioEndpoint:
 
     def test_save_scenario_success(self, client):
         """测试成功保存场景（完整字段）"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 准备完整的场景数据
         scenario_data = {
@@ -78,7 +78,7 @@ class TestSaveScenarioEndpoint:
 
     def test_save_scenario_with_minimal_fields(self, client):
         """测试仅必填字段保存场景"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 只包含必填字段
         minimal_data = {
@@ -116,7 +116,7 @@ class TestSaveScenarioEndpoint:
 
     def test_save_scenario_already_exists(self, client):
         """测试保存已存在的场景（应该覆盖）"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         manager = get_scenario_manager()
 
@@ -164,7 +164,7 @@ class TestSaveScenarioEndpoint:
 
     def test_save_scenario_with_complex_fields(self, client):
         """测试保存包含复杂字段（列表、字典）的场景"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 包含复杂字段的场景数据
         complex_data = {

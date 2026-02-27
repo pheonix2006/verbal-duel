@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from fastapi.testclient import TestClient
-from main import app
+from src.voice_chat.main import app
 
 
 @pytest.fixture
@@ -20,7 +20,7 @@ class TestScenarioGenerateNoAutoSave:
 
     def test_generate_does_not_auto_save(self, client):
         """生成场景后，不应自动保存到场景库"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         manager = get_scenario_manager()
         count_before = len(manager.list_scenarios())
@@ -36,7 +36,7 @@ class TestScenarioGenerateNoAutoSave:
             "npc_role": "Role"
         }
 
-        with patch('main.get_scenario_generator') as mock_get_generator:
+        with patch('src.voice_chat.main.get_scenario_generator') as mock_get_generator:
             mock_generator = MagicMock()
             mock_generator.generate.return_value = mock_scenario
             mock_get_generator.return_value = mock_generator

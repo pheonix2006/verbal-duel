@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 import io
 from pydub import AudioSegment
-from backend.audio import AudioProcessor
+from src.voice_chat.services.audio import AudioProcessor
 
 
 class TestWAVBase64Format:
@@ -22,7 +22,7 @@ class TestWAVBase64Format:
 
     def setup_method(self):
         """每个测试方法前的设置"""
-        from backend import audio
+        from src.voice_chat.services import audio
         audio._audio_processor = None
         self.processor = audio.get_audio_processor()
 

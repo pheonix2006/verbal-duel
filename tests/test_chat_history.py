@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
-from backend.chat import ChatManager
+from src.voice_chat.services.chat import ChatManager
 
 
 class TestChatHistory:
@@ -20,7 +20,7 @@ class TestChatHistory:
     def setup_method(self):
         """每个测试方法前的设置"""
         # 重置全局聊天管理器
-        from backend import chat
+        from src.voice_chat.services import chat
         chat.reset_chat_manager()
         self.chat_manager = chat.get_chat_manager()
 
@@ -34,11 +34,13 @@ class TestChatHistory:
         # 注意：由于没有真实的 API Key，这里只能测试历史记录的保存格式
         # 我们手动调用历史记录保存的逻辑
 
-        # 模拟保存用户消息到历史记录
-        self.chat_manager.conversation_history.append({
-            "role": "user",
-            "content": "（用户发送了音频）"
-        })
+        # 使用 set_history 方法来设置历史记录
+        self.chat_manager.set_history([
+            {
+                "role": "user",
+                "content": "（用户发送了音频）"
+            }
+        ])
 
         # 验证格式
         assert len(self.chat_manager.conversation_history) == 1
@@ -51,19 +53,12 @@ class TestChatHistory:
 
     def test_history_format_with_multiple_messages(self):
         """测试：多轮对话后，所有历史记录格式应该正确"""
-        # 模拟多轮对话
-        self.chat_manager.conversation_history.append({
-            "role": "user",
-            "content": "（用户发送了音频）"
-        })
-        self.chat_manager.conversation_history.append({
-            "role": "assistant",
-            "content": "你好！"
-        })
-        self.chat_manager.conversation_history.append({
-            "role": "user",
-            "content": "（用户发送了音频）"
-        })
+        # 使用 set_history 方法来设置多轮对话历史
+        self.chat_manager.set_history([
+            {"role": "user", "content": "（用户发送了音频）"},
+            {"role": "assistant", "content": "你好！"},
+            {"role": "user", "content": "（用户发送了音频）"}
+        ])
 
         # 验证所有消息格式
         for i, msg in enumerate(self.chat_manager.conversation_history):
@@ -73,11 +68,11 @@ class TestChatHistory:
 
     def test_prepare_messages_with_history(self):
         """测试：_prepare_messages 应该正确处理历史记录"""
-        # 设置历史记录（简单格式）
-        self.chat_manager.conversation_history = [
+        # 使用 set_history 方法设置历史记录（简单格式）
+        self.chat_manager.set_history([
             {"role": "user", "content": "（用户发送了音频）"},
             {"role": "assistant", "content": "你好！"}
-        ]
+        ])
 
         # 创建测试音频
         wav_header = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xAC\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00"
@@ -85,7 +80,7 @@ class TestChatHistory:
         audio_base64 = base64.b64encode(wav_data).decode("utf-8")
 
         # 调用 _prepare_messages
-        messages = self.chat_manager._prepare_messages(audio_base64)
+        messages, conv_id = self.chat_manager._prepare_messages(audio_base64)
 
         # 验证消息结构
         assert len(messages) == 4  # system + history(2) + current user message
@@ -110,14 +105,16 @@ class TestChatHistory:
         wav_data = wav_header + b"\x00" * 100
         audio_base64 = base64.b64encode(wav_data).decode("utf-8")
 
-        # 模拟保存历史记录（和 chat.py 中的逻辑一样）
-        self.chat_manager.conversation_history.append({
-            "role": "user",
-            "content": "（用户发送了音频）"  # 使用简单字符串格式
-        })
+        # 使用 set_history 方法模拟保存历史记录（和 chat.py 中的逻辑一样）
+        self.chat_manager.set_history([
+            {
+                "role": "user",
+                "content": "（用户发送了音频）"  # 使用简单字符串格式
+            }
+        ])
 
         # 准备消息
-        messages = self.chat_manager._prepare_messages(audio_base64)
+        messages, conv_id = self.chat_manager._prepare_messages(audio_base64)
 
         # 验证历史记录格式
         user_history_msg = messages[1]  # 第一条历史用户消息

@@ -1,6 +1,6 @@
 """场景模块测试"""
 import pytest
-from backend.scenario import Scenario, ScenarioManager
+from src.voice_chat.services.scenario import Scenario, ScenarioManager
 
 
 def test_scenario_creation():

@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
-from backend.config import Config, get_config, reset_config
+from src.voice_chat.core.config import Config, get_config, reset_config
 
 
 # 测试常量
@@ -31,7 +31,7 @@ class TestConfigDefaults:
     def setup_method(self):
         """每个测试方法前的设置"""
         # Mock 文件不存在，使用默认配置
-        self.patcher = patch('backend.config.Path.exists', return_value=False)
+        self.patcher = patch('src.voice_chat.core.config.Path.exists', return_value=False)
         self.patcher.start()
 
     def teardown_method(self):
@@ -71,7 +71,7 @@ class TestConfigFromFile:
         """每个测试方法后的清理"""
         reset_config()
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_load_from_valid_json(self, mock_exists):
         """测试：使用 Mock 文件加载有效配置"""
         valid_config = {
@@ -89,7 +89,7 @@ class TestConfigFromFile:
             assert config.default_system_prompt == "Custom system prompt"
             assert config.openrouter_base_url == "https://custom.api/v1"
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_load_with_missing_file(self, mock_exists):
         """测试：文件不存在时使用默认配置"""
         config = Config()
@@ -98,7 +98,7 @@ class TestConfigFromFile:
         assert config.model == DEFAULT_MODEL
         assert config.default_system_prompt == DEFAULT_SYSTEM_PROMPT
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_load_with_invalid_json(self, mock_exists):
         """测试：JSON 格式错误时使用默认配置"""
         # Mock open 返回无效的 JSON
@@ -112,7 +112,7 @@ class TestConfigFromFile:
             assert config.model == DEFAULT_MODEL
             assert config.default_system_prompt == DEFAULT_SYSTEM_PROMPT
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_load_with_io_error(self, mock_exists):
         """测试：IO 错误时使用默认配置"""
         # Mock open 抛出 IOError
@@ -123,7 +123,7 @@ class TestConfigFromFile:
             assert config.openrouter_api_key == DEFAULT_API_KEY
             assert config.model == DEFAULT_MODEL
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_load_partial_config(self, mock_exists):
         """测试：部分配置时，缺失项使用默认值"""
         partial_config = {
@@ -150,7 +150,7 @@ class TestConfigEnvVar:
         """每个测试方法后的清理"""
         reset_config()
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     @patch.dict(os.environ, {'OPENROUTER_API_KEY': ENV_API_KEY})
     def test_env_var_api_key_when_file_empty(self, mock_exists):
         """测试：文件为空时使用环境变量"""
@@ -166,7 +166,7 @@ class TestConfigEnvVar:
             # 应该使用环境变量
             assert config.openrouter_api_key == ENV_API_KEY
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_file_api_key_used_when_set(self, mock_exists):
         """测试：文件中有 API Key 时使用文件中的值（不为空时）"""
         # 文件中有非空的 API Key
@@ -182,7 +182,7 @@ class TestConfigEnvVar:
                 # 文件中的值应该被使用（因为不是空字符串）
                 assert config.openrouter_api_key == FILE_API_KEY
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_env_var_not_set(self, mock_exists):
         """测试：环境变量未设置时使用文件中的值"""
         # 确保环境变量未设置
@@ -208,7 +208,7 @@ class TestConfigEnvVar:
                 os.environ['OPENROUTER_API_KEY'] = env_key
 
     @patch.dict(os.environ, {}, clear=False)
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_env_var_when_file_missing(self, mock_exists):
         """测试：文件不存在时使用环境变量"""
         # 设置环境变量
@@ -231,7 +231,7 @@ class TestConfigMethods:
         """每个测试方法后的清理"""
         reset_config()
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_reload_method(self, mock_exists):
         """测试：验证 reload() 重新加载配置"""
         config = Config()
@@ -246,14 +246,14 @@ class TestConfigMethods:
         }
 
         # 同时 Mock exists 和 open
-        with patch('backend.config.Path.exists', return_value=True):
+        with patch('src.voice_chat.core.config.Path.exists', return_value=True):
             with patch('builtins.open', mock_open(read_data=json.dumps(new_config_data))):
                 config.reload()
 
                 # 配置应该更新
                 assert config.model == "new-model"
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_reload_with_invalid_json(self, mock_exists):
         """测试：reload 遇到无效 JSON 时回退到默认配置"""
         # 先加载有效配置
@@ -275,7 +275,7 @@ class TestConfigMethods:
             # 应该回退到默认配置
             assert config.model == DEFAULT_MODEL
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_get_method_with_valid_key(self, mock_exists):
         """测试：验证 get() 方法获取有效键"""
         config = Config()
@@ -283,7 +283,7 @@ class TestConfigMethods:
         assert config.get("model") == DEFAULT_MODEL
         assert config.get("openrouter_api_key") == DEFAULT_API_KEY
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_get_method_with_invalid_key(self, mock_exists):
         """测试：验证 get() 方法获取无效键返回默认值"""
         config = Config()
@@ -292,7 +292,7 @@ class TestConfigMethods:
         assert config.get("invalid_key") is None
         assert config.get("invalid_key", "default") == "default"
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_get_method_with_custom_default(self, mock_exists):
         """测试：get() 方法使用自定义默认值"""
         config_data = {
@@ -321,7 +321,7 @@ class TestConfigSingleton:
         """每个测试方法后的清理"""
         reset_config()
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_get_config_returns_same_instance(self, mock_exists):
         """测试：验证单例模式"""
         config1 = get_config()
@@ -330,7 +330,7 @@ class TestConfigSingleton:
         # 应该返回同一个实例
         assert config1 is config2
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_reset_config_creates_new_instance(self, mock_exists):
         """测试：验证 reset 后创建新实例"""
         config1 = get_config()
@@ -348,7 +348,7 @@ class TestConfigSingleton:
         # 新实例不应该有之前的修改
         assert config2.get("custom_field") is None
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_singleton_persists_across_calls(self, mock_exists):
         """测试：单例在多次调用间保持一致"""
         configs = [get_config() for _ in range(5)]
@@ -356,7 +356,7 @@ class TestConfigSingleton:
         # 所有引用应该指向同一个对象
         assert all(c is configs[0] for c in configs)
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_multiple_resets(self, mock_exists):
         """测试：多次重置单例"""
         config1 = get_config()
@@ -394,7 +394,7 @@ class TestConfigCustomPath:
         # 创建一个临时的自定义路径
         custom_path = "/tmp/custom_config.json"
 
-        with patch('backend.config.Path.exists', return_value=True):
+        with patch('src.voice_chat.core.config.Path.exists', return_value=True):
             with patch('builtins.open', mock_open(read_data=json.dumps(custom_config))):
                 config = Config(config_path=custom_path)
 
@@ -413,7 +413,7 @@ class TestConfigEdgeCases:
         """每个测试方法后的清理"""
         reset_config()
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_empty_json_object(self, mock_exists):
         """测试：空的 JSON 对象"""
         with patch('builtins.open', mock_open(read_data=json.dumps({}))):
@@ -423,7 +423,7 @@ class TestConfigEdgeCases:
             assert config.openrouter_api_key == DEFAULT_API_KEY
             assert config.model == DEFAULT_MODEL
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_null_values_in_config(self, mock_exists):
         """测试：配置中包含 null 值"""
         config_with_nulls = {
@@ -439,7 +439,7 @@ class TestConfigEdgeCases:
             # 属性使用 get 的默认值参数
             assert config.openrouter_api_key == ""  # 空字符串是默认值
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_config_with_extra_fields(self, mock_exists):
         """测试：配置中包含额外字段"""
         config_with_extra = {
@@ -456,7 +456,7 @@ class TestConfigEdgeCases:
             assert config.get("extra_field_1") == "value1"
             assert config.get("extra_field_2") == "value2"
 
-    @patch('backend.config.Path.exists', return_value=True)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=True)
     def test_config_update_via_reload(self, mock_exists):
         """测试：通过 reload 更新配置"""
         # 初始配置
@@ -492,7 +492,7 @@ class TestConfigPropertyDefaults:
         """每个测试方法后的清理"""
         reset_config()
 
-    @patch('backend.config.Path.exists', return_value=False)
+    @patch('src.voice_chat.core.config.Path.exists', return_value=False)
     def test_property_defaults_without_config(self, mock_exists):
         """测试：没有配置文件时属性的默认值"""
         config = Config()

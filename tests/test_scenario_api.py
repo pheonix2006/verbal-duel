@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from fastapi.testclient import TestClient
-from main import app
+from src.voice_chat.main import app
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def test_generate_scenario(client):
 def test_get_scenario(client):
     """测试获取单个场景"""
     # 先创建一个测试场景
-    from backend.scenario import get_scenario_manager
+    from src.voice_chat.services.scenario import get_scenario_manager
     manager = get_scenario_manager()
     scenario = manager.create_scenario(
         title="Test",
@@ -83,7 +83,7 @@ class TestScenarioChatEndpoint:
         - cultural_notes (文化背景)
         - player_constraints (玩家约束)
         """
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建一个包含所有增强字段的完整测试场景
         manager = get_scenario_manager()
@@ -147,8 +147,8 @@ class TestScenarioChatEndpoint:
         mock_chat_manager = Mock()
         mock_chat_manager.chat = mock_chat
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             # 准备有效的测试音频
             test_audio = base64.b64encode(b"test_webm_audio").decode("utf-8")
@@ -225,7 +225,7 @@ class TestScenarioChatEndpoint:
         3. ChatManager.chat 被正确调用
         4. 响应正确返回音频和文本
         """
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建测试场景
         manager = get_scenario_manager()
@@ -264,8 +264,8 @@ class TestScenarioChatEndpoint:
             "Test user transcript"  # user_transcript
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             # 准备测试音频 (模拟 webm 格式)
             test_webm_audio = base64.b64encode(b"test_webm_audio_data").decode("utf-8")
@@ -320,7 +320,7 @@ class TestScenarioChatEndpoint:
 
     def test_scenario_chat_with_invalid_audio(self, client):
         """测试无效音频数据的处理"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建测试场景
         manager = get_scenario_manager()
@@ -337,7 +337,7 @@ class TestScenarioChatEndpoint:
         mock_audio_processor = Mock()
         mock_audio_processor.validate_audio_data = Mock(return_value=False)
 
-        with patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
             response = client.post(
                 "/api/scenario-chat",
                 json={
@@ -359,7 +359,7 @@ class TestScenarioChatEndpoint:
 
     def test_scenario_chat_audio_conversion_failure(self, client):
         """测试音频转换失败的处理"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建测试场景
         manager = get_scenario_manager()
@@ -377,7 +377,7 @@ class TestScenarioChatEndpoint:
         mock_audio_processor.validate_audio_data = Mock(return_value=True)
         mock_audio_processor.process_input_audio = Mock(return_value=None)  # 转换失败
 
-        with patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
             response = client.post(
                 "/api/scenario-chat",
                 json={
@@ -408,7 +408,7 @@ class TestScenarioChatShadowEvaluatorIntegration:
         1. 响应包含 shadow_evaluation 字段
         2. shadow_evaluation 包含 objectives, quality_metrics, feedback_hints, xp_gained
         """
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建测试场景，包含目标信息
         manager = get_scenario_manager()
@@ -451,8 +451,8 @@ class TestScenarioChatShadowEvaluatorIntegration:
             "I would like to request a refund please."
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             test_audio = base64.b64encode(b"test_audio").decode("utf-8")
 
@@ -491,7 +491,7 @@ class TestScenarioChatShadowEvaluatorIntegration:
 
     def test_scenario_chat_shadow_evaluator_with_native_expressions(self, client):
         """测试 Shadow Evaluator 检测地道表达并给予 XP 奖励"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         manager = get_scenario_manager()
         scenario = manager.create_scenario(
@@ -522,8 +522,8 @@ class TestScenarioChatShadowEvaluatorIntegration:
             "I'm not being funny, but this is a piece of cake!"
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             response = client.post(
                 "/api/scenario-chat",
@@ -553,7 +553,7 @@ class TestScenarioChatShadowEvaluatorIntegration:
 
     def test_scenario_chat_shadow_evaluator_goal_achievement(self, client):
         """测试 Shadow Evaluator 检测目标达成"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         manager = get_scenario_manager()
         scenario = manager.create_scenario(
@@ -586,8 +586,8 @@ class TestScenarioChatShadowEvaluatorIntegration:
             "I would like to request a refund please."
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             response = client.post(
                 "/api/scenario-chat",
@@ -613,7 +613,7 @@ class TestScenarioChatShadowEvaluatorIntegration:
 
     def test_scenario_chat_shadow_evaluator_handles_errors(self, client):
         """测试 Shadow Evaluator 在 chat 错误时优雅处理"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         manager = get_scenario_manager()
         scenario = manager.create_scenario(
@@ -642,8 +642,8 @@ class TestScenarioChatShadowEvaluatorIntegration:
             None
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             response = client.post(
                 "/api/scenario-chat",

@@ -14,11 +14,11 @@
 
 import pytest
 from unittest.mock import patch, MagicMock, call
-from main import kill_processes_on_port, get_pids_on_port
+from src.voice_chat.main import kill_processes_on_port, get_pids_on_port
 
 # 待实现的函数，先设为 None 用于测试 TDD
 try:
-    from main import is_port_free
+    from src.voice_chat.main import is_port_free
 except ImportError:
     is_port_free = None
 
@@ -73,12 +73,12 @@ class TestGetPidsOnPort:
 class TestIsPortFree:
     """测试端口释放检测"""
 
-    @patch('main.get_pids_on_port', return_value=set())
+    @patch('src.voice_chat.main.get_pids_on_port', return_value=set())
     def test_port_is_free(self, mock_get_pids):
         """测试端口空闲时返回 True"""
         assert is_port_free(8002) is True
 
-    @patch('main.get_pids_on_port', return_value={1234})
+    @patch('src.voice_chat.main.get_pids_on_port', return_value={1234})
     def test_port_is_occupied(self, mock_get_pids):
         """测试端口被占用时返回 False"""
         assert is_port_free(8002) is False
@@ -120,9 +120,9 @@ class TestKillProcessesOnPort:
         pass
 
     @patch('time.sleep')
-    @patch('main._process_exists', return_value=True)  # mock 进程存在检查
-    @patch('main.is_port_free', side_effect=[False, False, True])
-    @patch('main.get_pids_on_port', return_value={1234})
+    @patch('src.voice_chat.main._process_exists', return_value=True)  # mock 进程存在检查
+    @patch('src.voice_chat.main.is_port_free', side_effect=[False, False, True])
+    @patch('src.voice_chat.main.get_pids_on_port', return_value={1234})
     @patch('platform.system', return_value='Windows')
     @patch('subprocess.run')
     def test_kill_with_process_tree_windows(self, mock_run, mock_system, mock_get_pids, mock_is_free, mock_process_exists, mock_sleep):
@@ -137,9 +137,9 @@ class TestKillProcessesOnPort:
                 assert '/T' in args, "taskkill 应包含 /T 参数以杀灭进程树"
 
     @patch('time.sleep')
-    @patch('main._process_exists', return_value=True)  # mock 进程存在检查
-    @patch('main.is_port_free', side_effect=[False, True])
-    @patch('main.get_pids_on_port', side_effect=[{1234}, set()])
+    @patch('src.voice_chat.main._process_exists', return_value=True)  # mock 进程存在检查
+    @patch('src.voice_chat.main.is_port_free', side_effect=[False, True])
+    @patch('src.voice_chat.main.get_pids_on_port', side_effect=[{1234}, set()])
     @patch('platform.system', return_value='Windows')
     @patch('subprocess.run')
     def test_verify_port_released(self, mock_run, mock_system, mock_get_pids, mock_is_free, mock_process_exists, mock_sleep):
@@ -148,13 +148,13 @@ class TestKillProcessesOnPort:
         assert result is True
 
     @patch('time.sleep')
-    @patch('main.is_port_free', return_value=True)  # 端口已空闲
-    @patch('main.get_pids_on_port', return_value={9999})  # 但 netstat 仍显示被占用
+    @patch('src.voice_chat.main.is_port_free', return_value=True)  # 端口已空闲
+    @patch('src.voice_chat.main.get_pids_on_port', return_value={9999})  # 但 netstat 仍显示被占用
     @patch('platform.system', return_value='Windows')
     def test_skip_ghost_process(self, mock_system, mock_get_pids, mock_is_free, mock_sleep):
         """测试跳过幽灵进程（netstat 条目存在但进程不存在）"""
         # _process_exists 返回 False，表示进程不存在
-        with patch('main._process_exists', return_value=False):
+        with patch('src.voice_chat.main._process_exists', return_value=False):
             result = kill_processes_on_port(8002)
             # 由于进程不存在，会跳过并检查端口是否空闲
             assert result is True

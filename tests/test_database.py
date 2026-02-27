@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from backend.database import Base, Conversation, Message
+from src.voice_chat.core.database import Base, Conversation, Message
 
 
 class TestDatabase:
@@ -45,7 +45,7 @@ class TestDatabase:
     def setup_method(self):
         """每个测试方法前的设置"""
         # 替换 SessionLocal
-        from backend import database
+        from src.voice_chat.core import database
         database.SessionLocal = self.TestSessionLocal
         database.engine = self.test_engine
 
@@ -96,7 +96,7 @@ class TestDatabase:
 
     def test_create_conversation(self):
         """测试：创建会话"""
-        from backend.database import create_conversation
+        from src.voice_chat.core.database import create_conversation
 
         conversation = create_conversation(
             title="测试会话",
@@ -111,7 +111,7 @@ class TestDatabase:
 
     def test_create_conversation_without_optional_fields(self):
         """测试：创建会话时不提供可选字段"""
-        from backend.database import create_conversation
+        from src.voice_chat.core.database import create_conversation
 
         conversation = create_conversation()
 
@@ -121,7 +121,7 @@ class TestDatabase:
 
     def test_get_conversation(self):
         """测试：获取指定会话"""
-        from backend.database import create_conversation, get_conversation
+        from src.voice_chat.core.database import create_conversation, get_conversation
 
         # 创建会话
         created = create_conversation(title="获取测试")
@@ -135,14 +135,14 @@ class TestDatabase:
 
     def test_get_conversation_not_found(self):
         """测试：获取不存在的会话返回 None"""
-        from backend.database import get_conversation
+        from src.voice_chat.core.database import get_conversation
 
         found = get_conversation("non-existent-id")
         assert found is None
 
     def test_get_all_conversations(self):
         """测试：获取所有会话"""
-        from backend.database import create_conversation, get_all_conversations
+        from src.voice_chat.core.database import create_conversation, get_all_conversations
 
         # 创建多个会话
         conv1 = create_conversation(title="会话1")
@@ -160,7 +160,7 @@ class TestDatabase:
 
     def test_get_all_conversations_ordering(self):
         """测试：获取所有会话应该按更新时间倒序"""
-        from backend.database import create_conversation, get_all_conversations, update_conversation
+        from src.voice_chat.core.database import create_conversation, get_all_conversations, update_conversation
         import time
 
         # 按顺序创建会话
@@ -179,7 +179,7 @@ class TestDatabase:
 
     def test_update_conversation_title(self):
         """测试：更新会话标题"""
-        from backend.database import create_conversation, update_conversation
+        from src.voice_chat.core.database import create_conversation, update_conversation
 
         conv = create_conversation(title="原标题")
 
@@ -191,7 +191,7 @@ class TestDatabase:
 
     def test_update_conversation_system_prompt(self):
         """测试：更新会话系统提示词"""
-        from backend.database import create_conversation, update_conversation
+        from src.voice_chat.core.database import create_conversation, update_conversation
 
         conv = create_conversation(system_prompt="原提示词")
 
@@ -202,14 +202,14 @@ class TestDatabase:
 
     def test_update_conversation_not_found(self):
         """测试：更新不存在的会话返回 None"""
-        from backend.database import update_conversation
+        from src.voice_chat.core.database import update_conversation
 
         result = update_conversation("non-existent-id", title="新标题")
         assert result is None
 
     def test_delete_conversation(self):
         """测试：删除会话"""
-        from backend.database import create_conversation, delete_conversation, get_conversation
+        from src.voice_chat.core.database import create_conversation, delete_conversation, get_conversation
 
         conv = create_conversation(title="待删除")
 
@@ -223,14 +223,14 @@ class TestDatabase:
 
     def test_delete_conversation_not_found(self):
         """测试：删除不存在的会话返回 False"""
-        from backend.database import delete_conversation
+        from src.voice_chat.core.database import delete_conversation
 
         result = delete_conversation("non-existent-id")
         assert result is False
 
     def test_create_message(self):
         """测试：创建消息"""
-        from backend.database import create_conversation, create_message
+        from src.voice_chat.core.database import create_conversation, create_message
 
         conv = create_conversation(title="测试会话")
 
@@ -249,7 +249,7 @@ class TestDatabase:
 
     def test_create_message_with_audio(self):
         """测试：创建带音频路径的消息"""
-        from backend.database import create_conversation, create_message
+        from src.voice_chat.core.database import create_conversation, create_message
 
         conv = create_conversation(title="测试会话")
 
@@ -266,7 +266,7 @@ class TestDatabase:
 
     def test_get_messages_by_conversation(self):
         """测试：获取会话的所有消息"""
-        from backend.database import (
+        from src.voice_chat.core.database import (
             create_conversation,
             create_message,
             get_messages_by_conversation,
@@ -288,7 +288,7 @@ class TestDatabase:
 
     def test_get_messages_by_conversation_empty(self):
         """测试：获取空会话的消息"""
-        from backend.database import (
+        from src.voice_chat.core.database import (
             create_conversation,
             get_messages_by_conversation,
         )
@@ -301,7 +301,7 @@ class TestDatabase:
 
     def test_delete_messages_by_conversation(self):
         """测试：删除会话的所有消息"""
-        from backend.database import (
+        from src.voice_chat.core.database import (
             create_conversation,
             create_message,
             delete_messages_by_conversation,
@@ -324,7 +324,7 @@ class TestDatabase:
 
     def test_cascade_delete_conversation_deletes_messages(self):
         """测试：删除会话应该级联删除关联消息"""
-        from backend.database import (
+        from src.voice_chat.core.database import (
             create_conversation,
             create_message,
             delete_conversation,
@@ -346,7 +346,7 @@ class TestDatabase:
 
     def test_conversation_to_dict(self):
         """测试：Conversation to_dict 方法"""
-        from backend.database import create_conversation
+        from src.voice_chat.core.database import create_conversation
 
         conv = create_conversation(title="测试", system_prompt="提示词")
 
@@ -362,7 +362,7 @@ class TestDatabase:
 
     def test_message_to_dict(self):
         """测试：Message to_dict 方法"""
-        from backend.database import create_conversation, create_message
+        from src.voice_chat.core.database import create_conversation, create_message
 
         conv = create_conversation(title="测试")
         msg = create_message(conv.id, "user", "内容")
@@ -380,7 +380,7 @@ class TestDatabase:
 
     def test_get_message(self):
         """测试：获取指定消息"""
-        from backend.database import create_conversation, create_message, get_message
+        from src.voice_chat.core.database import create_conversation, create_message, get_message
 
         conv = create_conversation(title="测试")
         created = create_message(conv.id, "user", "测试消息")
@@ -393,14 +393,14 @@ class TestDatabase:
 
     def test_get_message_not_found(self):
         """测试：获取不存在的消息返回 None"""
-        from backend.database import get_message
+        from src.voice_chat.core.database import get_message
 
         found = get_message("non-existent-id")
         assert found is None
 
     def test_conversation_message_relationship(self):
         """测试：Conversation 和 Message 的关联关系"""
-        from backend.database import create_conversation, create_message
+        from src.voice_chat.core.database import create_conversation, create_message
         import uuid
 
         # 创建会话和消息
@@ -427,7 +427,7 @@ class TestDatabase:
     def test_create_message_with_invalid_role(self):
         """测试：创建消息时使用无效的 role 应该抛出 ValueError"""
         import pytest
-        from backend.database import create_conversation, create_message
+        from src.voice_chat.core.database import create_conversation, create_message
 
         conv = create_conversation(title="测试会话")
 

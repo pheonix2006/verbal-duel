@@ -14,8 +14,8 @@ from unittest.mock import Mock, MagicMock, patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
-from backend.chat import ChatManager, get_chat_manager, reset_chat_manager
-from backend.config import get_config
+from src.voice_chat.services.chat import ChatManager, get_chat_manager, reset_chat_manager
+from src.voice_chat.core.config import get_config
 
 
 class TestChatManagerUnit:
@@ -39,7 +39,7 @@ class TestChatManagerUnit:
 
     def test_initialization_without_api_key(self):
         """测试：没有 API Key 时的初始化"""
-        with patch('backend.chat.get_config') as mock_config:
+        with patch('src.voice_chat.services.chat.get_config') as mock_config:
             mock_config_obj = Mock()
             mock_config_obj.openrouter_api_key = ""
             mock_config_obj.model = "openai/gpt-audio-mini"
@@ -160,7 +160,7 @@ class TestChatManagerUnit:
         assert response_text is None
         assert "无效的音频数据" in error
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_prepare_messages_default_prompt(self, mock_openai):
         """测试：准备消息时使用默认系统提示词"""
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
@@ -173,7 +173,7 @@ class TestChatManagerUnit:
         assert messages[1]["role"] == "user"
         assert messages[1]["content"][0]["type"] == "text"
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_prepare_messages_custom_prompt(self, mock_openai):
         """测试：准备消息时使用自定义系统提示词"""
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
@@ -184,7 +184,7 @@ class TestChatManagerUnit:
         assert messages[0]["role"] == "system"
         assert messages[0]["content"] == custom_prompt
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_prepare_messages_with_history(self, mock_openai):
         """测试：准备消息时包含历史记录"""
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
@@ -206,7 +206,7 @@ class TestChatManagerUnit:
         assert messages[2]["role"] == "assistant"
         assert messages[2]["content"] == "Previous answer"
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_successful_response(self, mock_openai):
         """测试：成功的聊天响应（流式响应）"""
         # 创建有效的 PCM16 数据（必须是偶数长度）
@@ -251,7 +251,7 @@ class TestChatManagerUnit:
         history = self.chat_manager.get_history()
         assert len(history) == 2
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_response_text_only(self, mock_openai):
         """测试：只有文本的响应（流式响应）"""
         # 使用 Mock 模拟流式响应
@@ -276,7 +276,7 @@ class TestChatManagerUnit:
         assert response_text == "Text response only"
         assert error is None
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_api_error(self, mock_openai):
         """测试：API 错误处理（流式响应）"""
         mock_client = MagicMock()
@@ -292,7 +292,7 @@ class TestChatManagerUnit:
         assert response_text is None
         assert "API 请求失败" in error
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_empty_choices(self, mock_openai):
         """测试：空的流式响应列表"""
         # 返回空列表（没有 chunks）
@@ -322,7 +322,7 @@ class TestChatManagerUnit:
         assert response_text is None
         assert "无效的音频数据" in error
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_preserves_conversation_context(self, mock_openai):
         """测试：聊天保存对话上下文（流式响应）"""
         mock_delta = Mock()
@@ -354,7 +354,7 @@ class TestChatManagerUnit:
         assert history[2]["role"] == "user"
         assert history[3]["role"] == "assistant"
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_with_audio_only_response(self, mock_openai):
         """测试：只有音频的响应（无文本，流式响应）"""
         # 创建有效的 PCM16 数据（必须是偶数长度）
@@ -382,7 +382,7 @@ class TestChatManagerUnit:
         assert response_text is None  # 没有文本时返回 None
         assert error is None
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_with_both_audio_and_text(self, mock_openai):
         """测试：同时包含音频和文本的响应（流式响应）"""
         # 第一个 chunk 带有文本
@@ -419,7 +419,7 @@ class TestChatManagerUnit:
         assert response_text == "Hello there!"
         assert error is None
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_without_response_attributes(self, mock_openai):
         """测试：响应缺少有效数据（流式响应）"""
         # 返回空内容的 chunk
@@ -512,7 +512,7 @@ class TestChatManagerUnit:
         # 应该提取文本部分
         assert summary[0]["content"] == "Hello"
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_prepare_messages_audio_format(self, mock_openai):
         """测试：准备消息时音频格式正确（默认 wav）"""
         audio_data = base64.b64encode(b"test_audio").decode("utf-8")
@@ -535,7 +535,7 @@ class TestChatManagerUnit:
         assert user_message["content"][1]["input_audio"]["data"] == audio_data
         assert user_message["content"][1]["input_audio"]["format"] == "wav"
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_with_user_transcript(self, mock_openai):
         """测试：成功转录时返回 user_transcript"""
         # 创建有效的 PCM16 数据
@@ -586,7 +586,7 @@ class TestChatManagerUnit:
         # 验证转录被调用
         mock_ts.transcribe.assert_called_once()
 
-    @patch('backend.chat.OpenAI')
+    @patch('src.voice_chat.services.chat.OpenAI')
     def test_chat_transcription_failure_fallback(self, mock_openai):
         """测试：转录失败时仍然正常聊天"""
         # 创建有效的 PCM16 数据
@@ -835,7 +835,7 @@ class TestChatManagerIntegration:
     def test_real_api_invalid_api_key(self):
         """集成测试：无效的 API Key"""
         # 临时创建一个使用无效 Key 的管理器
-        with patch('backend.chat.get_config') as mock_config:
+        with patch('src.voice_chat.services.chat.get_config') as mock_config:
             mock_config_obj = Mock()
             mock_config_obj.openrouter_api_key = "invalid_key_12345"
             mock_config_obj.model = "openai/gpt-audio-mini"
@@ -970,7 +970,7 @@ class TestChatManagerIntegration:
     def test_real_api_error_handling_network_error(self):
         """集成测试：网络错误处理"""
         # 使用无效的 base URL 模拟网络错误
-        with patch('backend.chat.get_config') as mock_config:
+        with patch('src.voice_chat.services.chat.get_config') as mock_config:
             mock_config_obj = Mock()
             mock_config_obj.openrouter_api_key = self.api_key
             mock_config_obj.model = "openai/gpt-audio-mini"

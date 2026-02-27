@@ -5,9 +5,9 @@
 
 import base64
 import json
-from backend.audio import get_audio_processor
-from backend.chat import get_chat_manager
-from backend.config import get_config
+from src.voice_chat.services.audio import get_audio_processor
+from src.voice_chat.services.chat import get_chat_manager
+from src.voice_chat.core.config import get_config
 
 
 def create_test_wav_header() -> bytes:
@@ -64,7 +64,7 @@ def test_wav_to_api_flow():
 
     # 调用 chat
     print(f"5. 调用 chat API...")
-    response_audio, response_text, error = chat_manager.chat(wav_base64)
+    response_audio, response_text, error, conv_id, user_transcript = chat_manager.chat(wav_base64)
 
     if error:
         print(f"❌ Chat 错误: {error}")

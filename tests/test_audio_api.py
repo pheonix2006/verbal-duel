@@ -7,8 +7,8 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app
-from backend.database import init_db, create_conversation, get_audio_dir
+from src.voice_chat.main import app
+from src.voice_chat.core.database import init_db, create_conversation, get_audio_dir
 
 client = TestClient(app)
 

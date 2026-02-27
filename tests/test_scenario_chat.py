@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app
+from src.voice_chat.main import app
 
 
 class TestScenarioChatSecondaryGoals:
@@ -25,7 +25,7 @@ class TestScenarioChatSecondaryGoals:
 
         测试验证系统能够正确处理这种格式，不会抛出 AttributeError。
         """
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建测试场景，使用字典格式的 secondary_goals
         manager = get_scenario_manager()
@@ -62,8 +62,8 @@ class TestScenarioChatSecondaryGoals:
             "Hi there!"
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             # 发送请求
             response = client.post(
@@ -94,7 +94,7 @@ class TestScenarioChatSecondaryGoals:
 
         这是原有的标准格式，应该继续正常工作。
         """
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建测试场景，使用列表格式的 secondary_goals
         manager = get_scenario_manager()
@@ -131,8 +131,8 @@ class TestScenarioChatSecondaryGoals:
             "Hi there!"
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             # 发送请求
             response = client.post(
@@ -154,7 +154,7 @@ class TestScenarioChatSecondaryGoals:
 
     def test_scenario_chat_with_empty_secondary_goals(self, client):
         """测试 secondary_goals 为空时正常工作"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
 
         # 创建测试场景，空的 secondary_goals
         manager = get_scenario_manager()
@@ -188,8 +188,8 @@ class TestScenarioChatSecondaryGoals:
             "Hi there!"
         ))
 
-        with patch('main.get_chat_manager', return_value=mock_chat_manager), \
-             patch('main.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
 
             # 发送请求
             response = client.post(

@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from unittest.mock import Mock, patch, MagicMock
-from backend.chat import ChatManager
-from backend.audio import PCM16ConversionError
+from src.voice_chat.services.chat import ChatManager
+from src.voice_chat.services.audio import PCM16ConversionError
 
 
 class TestChatAudioConversion:
@@ -18,7 +18,7 @@ class TestChatAudioConversion:
     def setup_method(self):
         """每个测试前的设置"""
         # 重置单例
-        from backend import chat
+        from src.voice_chat.services import chat
         chat._chat_manager = None
 
     @patch('backend.chat.get_config')
@@ -57,8 +57,8 @@ class TestChatAudioConversion:
 
             pytest.fail("应该抛出 PCM16ConversionError")
 
-    @patch('backend.chat.get_config')
-    @patch('backend.chat.get_audio_processor')
+    @patch('src.voice_chat.services.chat.get_config')
+    @patch('src.voice_chat.services.chat.get_audio_processor')
     def test_chat_method_handles_pcm16_conversion_error(self, mock_get_audio_processor, mock_config):
         """测试：chat 方法应该正确处理 PCM16ConversionError"""
         # 配置后端转换
@@ -87,11 +87,11 @@ class TestChatAudioConversion:
 
         mock_client.chat.completions.create.return_value = [mock_chunk]
 
-        with patch('backend.chat.OpenAI', return_value=mock_client):
+        with patch('src.voice_chat.services.chat.OpenAI', return_value=mock_client):
             chat_manager = ChatManager()
 
             # 调用 chat 方法
-            response_audio, response_text, error_msg = chat_manager.chat("test-audio-base64")
+            response_audio, response_text, error_msg, conv_id, user_transcript = chat_manager.chat("test-audio-base64")
 
             # 验证返回了错误消息
             assert error_msg is not None

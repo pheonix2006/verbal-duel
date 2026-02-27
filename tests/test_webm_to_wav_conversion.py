@@ -5,8 +5,8 @@
 
 import base64
 import io
-from backend.audio import get_audio_processor
-from backend.config import get_config
+from src.voice_chat.services.audio import get_audio_processor
+from src.voice_chat.core.config import get_config
 
 
 def test_webm_conversion():

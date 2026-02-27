@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from datetime import datetime
 
-from backend.gallery import (
+from src.voice_chat.services.gallery import (
     PhraseEntry,
     CollectionManager,
     get_collection_manager,
@@ -522,7 +522,7 @@ class TestGalleryAPI:
     def test_client(self):
         """创建测试客户端"""
         from fastapi.testclient import TestClient
-        from main import app
+        from src.voice_chat.main import app
         return TestClient(app)
 
     def test_get_phrases_endpoint(self, test_client):

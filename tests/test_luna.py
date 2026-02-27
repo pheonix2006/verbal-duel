@@ -12,7 +12,7 @@ from pathlib import Path
 from datetime import datetime
 
 # 导入待测试的模块
-from backend.luna import (
+from src.voice_chat.services.luna import (
     NotebookEntry,
     UserMistake,
     UserState,
@@ -360,7 +360,7 @@ class TestLunaAPI:
         from fastapi.testclient import TestClient
         # 重置单例以确保测试隔离
         reset_luna_manager()
-        from main import app
+        from src.voice_chat.main import app
         return TestClient(app)
 
     def test_get_luna_state(self, client):

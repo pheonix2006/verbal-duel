@@ -10,7 +10,7 @@ import pytest
 import base64
 from unittest.mock import MagicMock, patch
 
-from backend.shadow_evaluator import (
+from src.voice_chat.services.shadow_evaluator import (
     AudioFeatures,
     AudioAnalyzer,
     TextAnalysis,
@@ -651,13 +651,13 @@ class TestShadowEvaluatorAPI:
     def test_client(self):
         """创建测试客户端"""
         from fastapi.testclient import TestClient
-        from main import app
+        from src.voice_chat.main import app
         return TestClient(app)
 
     @pytest.fixture
     def sample_scenario_id(self):
         """创建测试场景并返回 ID"""
-        from backend.scenario import get_scenario_manager
+        from src.voice_chat.services.scenario import get_scenario_manager
         manager = get_scenario_manager()
         scenario = manager.create_scenario(
             title="Test Shadow Scenario",

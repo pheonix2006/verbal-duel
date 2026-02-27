@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from pydub import AudioSegment
-from backend.audio import AudioProcessor, PCM16ConversionError
+from src.voice_chat.services.audio import AudioProcessor, PCM16ConversionError
 
 
 # 从诊断脚本获取的真实 API 返回数据样本
@@ -29,7 +29,7 @@ class TestRealAPIAudioEncoding:
     def setup_method(self):
         """每个测试方法前的设置"""
         # 重置单例
-        from backend import audio
+        from src.voice_chat.services import audio
         audio._audio_processor = None
         self.processor = audio.get_audio_processor()
 
@@ -115,7 +115,7 @@ class TestPCM16DataFromAPI:
 
     def setup_method(self):
         """每个测试方法前的设置"""
-        from backend import audio
+        from src.voice_chat.services import audio
         audio._audio_processor = None
         self.processor = audio.get_audio_processor()
 
@@ -291,7 +291,7 @@ class TestWithRealAPIData:
         if real_data is None:
             pytest.skip("无法获取真实 API 数据（可能缺少 API Key）")
 
-        from backend import audio
+        from src.voice_chat.services import audio
         audio._audio_processor = None
         processor = audio.get_audio_processor()
 

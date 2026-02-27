@@ -1,7 +1,7 @@
 """测试 secondary_goals 格式规范化函数"""
 
 import pytest
-from backend.scenario import normalize_secondary_goals
+from src.voice_chat.services.scenario import normalize_secondary_goals
 
 
 class TestNormalizeSecondaryGoals:

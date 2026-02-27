@@ -1,7 +1,7 @@
 """场景生成器测试"""
 import pytest
 from unittest.mock import Mock, patch
-from backend.scenario import ScenarioGenerator, Scenario
+from src.voice_chat.services.scenario import ScenarioGenerator, Scenario
 
 
 def test_generator_initialization():

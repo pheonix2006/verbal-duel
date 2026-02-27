@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
-from backend.audio import AudioProcessor
+from src.voice_chat.services.audio import AudioProcessor
 
 
 class TestAudioProcessor:
@@ -85,7 +85,7 @@ class TestAudioProcessor:
         # 实际上，我们需要一个真实的 webm 文件来测试
 
         # 先检查 pydub 是否可用
-        from backend.audio import PYDUB_AVAILABLE
+        from src.voice_chat.services.audio import PYDUB_AVAILABLE
         if not PYDUB_AVAILABLE:
             pytest.skip("pydub 未安装")
 
@@ -114,7 +114,7 @@ class TestAudioProcessor:
 
     def test_process_input_audio_full_flow(self):
         """测试：完整的输入音频处理流程（base64 webm -> base64 wav）"""
-        from backend.audio import PYDUB_AVAILABLE
+        from src.voice_chat.services.audio import PYDUB_AVAILABLE
         if not PYDUB_AVAILABLE:
             pytest.skip("pydub 未安装")
 
@@ -232,7 +232,7 @@ def test_end_to_end_chat_request():
 
     # 使用 AudioProcessor 处理
     # 先重置单例，确保使用最新代码
-    from backend import audio
+    from src.voice_chat.services import audio
     audio._audio_processor = None
     processor = audio.get_audio_processor()
 
@@ -255,7 +255,7 @@ class TestPCM16ToWav:
     def setup_method(self):
         """每个测试方法前的设置"""
         # 重置单例
-        from backend import audio
+        from src.voice_chat.services import audio
         audio._audio_processor = None
         self.processor = audio.get_audio_processor()
 
@@ -266,7 +266,7 @@ class TestPCM16ToWav:
     def test_pcm16_to_wav_basic(self):
         """测试：基本的 PCM16 转 WAV 转换"""
         from pydub import AudioSegment
-        from backend.audio import PYDUB_AVAILABLE
+        from src.voice_chat.services.audio import PYDUB_AVAILABLE
 
         if not PYDUB_AVAILABLE:
             pytest.skip("pydub 未安装")
@@ -300,14 +300,14 @@ class TestPCM16ToWav:
 
     def test_pcm16_to_wav_with_empty_data(self):
         """测试：空数据应该抛出异常"""
-        from backend.audio import PCM16ConversionError
+        from src.voice_chat.services.audio import PCM16ConversionError
 
         with pytest.raises(PCM16ConversionError):
             self.processor.pcm16_to_wav("")
 
     def test_pcm16_to_wav_with_invalid_base64(self):
         """测试：无效的 base64 数据应该抛出异常"""
-        from backend.audio import PCM16ConversionError
+        from src.voice_chat.services.audio import PCM16ConversionError
 
         with pytest.raises(PCM16ConversionError):
             self.processor.pcm16_to_wav("not-valid-base64!!!")
@@ -315,7 +315,7 @@ class TestPCM16ToWav:
     def test_pcm16_to_wav_format_parameters(self):
         """测试：转换后的 WAV 文件参数正确（24000 Hz, 单声道, 16bit）"""
         from pydub import AudioSegment
-        from backend.audio import PYDUB_AVAILABLE
+        from src.voice_chat.services.audio import PYDUB_AVAILABLE
 
         if not PYDUB_AVAILABLE:
             pytest.skip("pydub 未安装")
@@ -356,7 +356,7 @@ class TestPCM16ToWav:
     def test_pcm16_to_wav_full_roundtrip(self):
         """测试：完整的 PCM16 -> WAV -> 可播放的 WAV"""
         from pydub import AudioSegment
-        from backend.audio import PYDUB_AVAILABLE
+        from src.voice_chat.services.audio import PYDUB_AVAILABLE
 
         if not PYDUB_AVAILABLE:
             pytest.skip("pydub 未安装")
@@ -388,7 +388,7 @@ class TestPCM16ToWav:
 
     def test_pcm16_to_wav_raises_exception_on_conversion_failure(self):
         """测试：当 PCM16 转 WAV 失败时，应该抛出异常而非返回 None"""
-        from backend.audio import PCM16ConversionError
+        from src.voice_chat.services.audio import PCM16ConversionError
 
         # 创建一个会导致转换失败的场景
         # 方式：使用数据长度不是 (sample_width * channels) 倍数的数据

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from pydub import AudioSegment
-from backend.audio import AudioProcessor, PCM16ConversionError
+from src.voice_chat.services.audio import AudioProcessor, PCM16ConversionError
 
 
 def create_mock_api_audio_chunk(duration_ms: int = 100) -> dict:
@@ -56,7 +56,7 @@ class TestRealAPIAudioFormat:
     def setup_method(self):
         """每个测试方法前的设置"""
         # 重置单例
-        from backend import audio
+        from src.voice_chat.services import audio
         audio._audio_processor = None
         self.processor = audio.get_audio_processor()
 

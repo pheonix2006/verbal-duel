@@ -18,15 +18,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import database
-from backend.database import Base, create_conversation, create_message
-from backend.chat import reset_chat_manager
+from src.voice_chat.core import database
+from src.voice_chat.core.database import Base, create_conversation, create_message
+from src.voice_chat.services.chat import reset_chat_manager
 
 # 创建临时数据库目录
-TEMP_DB_DIR = tempfile.mkdtemp()
-TEMP_DB_PATH = os.path.join(TEMP_DB_DIR, "test_voice_chat.db")
-TEMP_AUDIO_DIR = os.path.join(TEMP_DB_DIR, "audio")
-os.makedirs(TEMP_AUDIO_DIR, exist_ok=True)
+from pathlib import Path
+TEMP_DB_DIR = Path(tempfile.mkdtemp())
+TEMP_DB_PATH = TEMP_DB_DIR / "test_voice_chat.db"
+TEMP_AUDIO_DIR = TEMP_DB_DIR / "audio"
+TEMP_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +63,7 @@ def setup_test_db():
 
     # 重新加载 main 模块以使用新数据库
     import importlib
-    import main
+    import src.voice_chat.main as main
     importlib.reload(main)
 
     yield main.app
@@ -95,7 +96,7 @@ class TestConversationsAPI:
     def test_create_conversation(self):
         """测试：创建新会话"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         response = client.post(
@@ -119,7 +120,7 @@ class TestConversationsAPI:
     def test_create_conversation_without_optional_fields(self):
         """测试：创建会话时不提供可选字段"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         response = client.post("/conversations", json={})
@@ -133,7 +134,7 @@ class TestConversationsAPI:
     def test_create_conversation_sets_current(self):
         """测试：创建会话后自动设置为当前会话"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         response = client.post(
@@ -153,7 +154,7 @@ class TestConversationsAPI:
     def test_get_conversations(self):
         """测试：获取所有会话列表"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建多个会话
@@ -174,7 +175,7 @@ class TestConversationsAPI:
     def test_get_conversations_ordering(self):
         """测试：会话列表按更新时间倒序"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话
@@ -192,7 +193,7 @@ class TestConversationsAPI:
     def test_get_conversation_detail(self):
         """测试：获取会话详情"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话
@@ -219,7 +220,7 @@ class TestConversationsAPI:
     def test_get_conversation_detail_not_found(self):
         """测试：获取不存在的会话返回 404"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         response = client.get("/conversations/non-existent-id")
@@ -230,7 +231,7 @@ class TestConversationsAPI:
     def test_update_conversation_title(self):
         """测试：更新会话标题"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话
@@ -253,7 +254,7 @@ class TestConversationsAPI:
     def test_update_conversation_not_found(self):
         """测试：更新不存在的会话返回 404"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         response = client.put(
@@ -266,7 +267,7 @@ class TestConversationsAPI:
     def test_delete_conversation(self):
         """测试：删除会话"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话
@@ -290,7 +291,7 @@ class TestConversationsAPI:
     def test_delete_conversation_not_found(self):
         """测试：删除不存在的会话返回 404"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         response = client.delete("/conversations/non-existent-id")
@@ -300,7 +301,7 @@ class TestConversationsAPI:
     def test_switch_conversation(self):
         """测试：切换当前会话"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建两个会话
@@ -322,7 +323,7 @@ class TestConversationsAPI:
     def test_switch_conversation_not_found(self):
         """测试：切换到不存在的会话返回 404"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         response = client.post("/conversations/non-existent-id/switch")
@@ -332,7 +333,7 @@ class TestConversationsAPI:
     def test_get_current_conversation(self):
         """测试：获取当前会话"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话
@@ -353,7 +354,7 @@ class TestConversationsAPI:
     def test_get_current_conversation_when_none(self):
         """测试：没有当前会话时的响应"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 先切换到一个会话
@@ -373,7 +374,7 @@ class TestConversationsAPI:
     def test_chat_with_conversation_id(self):
         """测试：使用指定会话 ID 进行聊天"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话
@@ -406,7 +407,7 @@ class TestConversationsAPI:
     def test_history_with_conversation_id(self):
         """测试：获取指定会话的历史记录"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话并添加消息
@@ -431,7 +432,7 @@ class TestConversationsAPI:
     def test_clear_history_uses_current_conversation(self):
         """测试：清空历史使用当前会话"""
         from fastapi.testclient import TestClient
-        import main
+        import src.voice_chat.main as main
         client = TestClient(main.app)
 
         # 创建会话

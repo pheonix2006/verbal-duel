@@ -7,8 +7,8 @@ import tempfile
 import os
 from unittest.mock import patch
 
-from backend.shadow_evaluator import ShadowEvaluator, reset_shadow_evaluator
-from backend.gallery import CollectionManager, reset_collection_manager
+from src.voice_chat.services.shadow_evaluator import ShadowEvaluator, reset_shadow_evaluator
+from src.voice_chat.services.gallery import CollectionManager, reset_collection_manager
 
 
 class TestGalleryAutoCollection:

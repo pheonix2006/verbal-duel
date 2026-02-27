@@ -10,8 +10,8 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
-from backend.config import get_config, reset_config
-from backend.scenario import ScenarioGenerator
+from src.voice_chat.core.config import get_config, reset_config
+from src.voice_chat.services.scenario import ScenarioGenerator
 
 
 class TestScenarioGenerateRealAPI:
