@@ -154,9 +154,9 @@ def get_db_path() -> str:
     return str(DB_PATH)
 
 
-def get_audio_dir() -> str:
+def get_audio_dir() -> Path:
     """获取音频文件存储目录"""
-    return str(AUDIO_DIR)
+    return AUDIO_DIR
 
 
 # ============ Conversation CRUD 操作 ============

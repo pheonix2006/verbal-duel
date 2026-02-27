@@ -55,6 +55,31 @@ class ChatManager:
             self._transcription_service = TranscriptionService(self.client)
         return self._transcription_service
 
+    @property
+    def conversation_history(self) -> List[Dict]:
+        """
+        获取当前会话的对话历史（兼容属性）
+
+        Returns:
+            当前会话的消息列表
+        """
+        return self.get_history()
+
+    @conversation_history.setter
+    def conversation_history(self, history: List[Dict]) -> None:
+        """
+        设置当前会话的对话历史（兼容属性）
+
+        Args:
+            history: 消息列表
+        """
+        # 确保有当前会话
+        if not self.current_conversation_id:
+            self._ensure_current_conversation()
+
+        if self.current_conversation_id:
+            self._conversation_cache[self.current_conversation_id] = history.copy()
+
     def _init_client(self) -> None:
         """初始化 OpenAI 客户端（连接到 OpenRouter）"""
         api_key = self.config.openrouter_api_key
@@ -435,13 +460,18 @@ class ChatManager:
                 self._conversation_cache[self.current_conversation_id] = []
 
     def get_history(self) -> List[Dict]:
-        """获取当前会话的对话历史"""
+        """获取当前会话的对话历史（返回副本，修改不影响原数据）"""
         if not self.current_conversation_id:
             return []
-        return self.get_conversation_messages_with_audio(self.current_conversation_id)
+        history = self.get_conversation_messages_with_audio(self.current_conversation_id)
+        return [msg.copy() for msg in history]  # 返回深拷贝
 
     def set_history(self, history: List[Dict]) -> None:
         """设置当前会话的对话历史（不推荐使用，仅用于兼容）"""
+        # 确保有当前会话
+        if not self.current_conversation_id:
+            self._ensure_current_conversation()
+
         if self.current_conversation_id:
             self._conversation_cache[self.current_conversation_id] = history.copy()
 
@@ -461,8 +491,39 @@ class ChatManager:
         if not conv_id:
             return []
 
-        # 从数据库获取消息
+        # 先尝试从数据库获取消息
         messages = database.get_messages_by_conversation(conv_id)
+
+        # 如果数据库没有消息，尝试从缓存获取
+        if not messages and conv_id in self._conversation_cache:
+            cache = self._conversation_cache[conv_id]
+            summary = []
+            for i, msg in enumerate(cache):
+                content = msg.get("content", "")
+                # 解析复杂内容格式
+                if isinstance(content, list):
+                    # 从内容列表中提取文本
+                    text_parts = []
+                    has_audio = False
+                    for item in content:
+                        if isinstance(item, dict):
+                            if item.get("type") == "text" and item.get("text"):
+                                text_parts.append(item["text"])
+                            elif item.get("type") == "input_audio":
+                                has_audio = True
+                    if text_parts:
+                        content = " ".join(text_parts)
+                    elif has_audio:
+                        content = "（音频消息）"
+                    else:
+                        content = ""
+                summary.append({
+                    "id": str(i),
+                    "role": msg.get("role", "user"),
+                    "content": content,
+                    "audio_path": None
+                })
+            return summary
 
         summary = []
         for msg in messages:
