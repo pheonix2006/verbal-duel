@@ -10,6 +10,8 @@
 - 对话历史记录与导出
 - 简洁现代的 Web 界面
 - 支持多轮对话上下文
+- 场景化对话练习
+- 跟读训练模式
 
 ## 技术栈
 
@@ -23,18 +25,40 @@
 
 ```
 voice-chat/
-├── main.py                 # FastAPI 入口
-├── config.json             # 配置文件
-├── static/
-│   ├── index.html          # 主页面
-│   ├── style.css           # 样式
-│   └── app.js              # 前端逻辑
-├── backend/
-│   ├── __init__.py
-│   ├── chat.py             # 聊天逻辑
-│   ├── audio.py            # 音频处理
-│   └── config.py           # 配置加载
-└── README.md               # 本文档
+├── main.py                      # 应用入口
+├── config.json                  # 配置文件
+├── src/voice_chat/              # 源码目录
+│   ├── main.py                  # FastAPI 应用主模块
+│   ├── api/                     # API 路由层
+│   │   ├── chat.py              # 聊天接口
+│   │   ├── conversation.py      # 对话管理接口
+│   │   ├── gallery.py           # 画廊接口
+│   │   ├── report.py            # 报告接口
+│   │   ├── scenario.py          # 场景接口
+│   │   └── ...
+│   ├── core/                    # 核心模块
+│   │   ├── config.py            # 配置管理
+│   │   ├── database.py          # 数据库操作
+│   │   ├── constants.py         # 常量定义
+│   │   └── exceptions.py        # 异常定义
+│   ├── models/                  # Pydantic 模型层
+│   │   ├── chat.py              # 聊天模型
+│   │   ├── conversation.py      # 对话模型
+│   │   └── ...
+│   └── services/                # 服务层
+│       ├── audio.py             # 音频处理服务
+│       ├── chat.py              # 聊天服务
+│       └── ...
+├── static/                      # 静态资源
+│   ├── html/                    # HTML 页面
+│   ├── css/                     # 样式文件
+│   ├── js/                      # JavaScript
+│   └── assets/                  # 其他资源
+├── backend/                     # 兼容层（逐步迁移中）
+│   └── chat.py                  # 聊天管理器
+├── tests/                       # 测试文件
+│   └── test_*.py
+└── README.md                    # 本文档
 ```
 
 ## 安装步骤
@@ -92,7 +116,7 @@ export OPENROUTER_API_KEY="sk-or-v1-你的密钥"
 uv run python main.py
 ```
 
-服务将在 http://localhost:8000 启动。
+服务将在 http://localhost:8001 启动。
 
 ## 使用说明
 
@@ -158,10 +182,16 @@ A: 确认 ffmpeg 已正确安装，可在终端运行 `ffmpeg -version` 验证�
 
 ## 开发
 
-启用开发模式（自动重载）：
+### 运行测试
 
 ```bash
-uv run uvicorn main:app --reload
+uv run pytest tests/ -v -s
+```
+
+### 启用开发模式（自动重载）
+
+```bash
+uv run uvicorn main:app --reload --port 8001
 ```
 
 ## 许可证
