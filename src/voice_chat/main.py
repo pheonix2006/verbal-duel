@@ -117,6 +117,11 @@ def get_pids_on_port(port: int) -> set:
     return pids
 
 
+def is_port_free(port: int) -> bool:
+    """检查端口是否已释放（无进程占用）"""
+    return len(get_pids_on_port(port)) == 0
+
+
 def _process_exists(pid: int) -> bool:
     """检查进程是否真实存在（Windows）"""
     import subprocess
@@ -168,7 +173,7 @@ def kill_processes_on_port(port: int, max_retries: int = 3, retry_delay: float =
 
             time.sleep(retry_delay)
 
-            if len(get_pids_on_port(port)) == 0:
+            if is_port_free(port):
                 logger.info(f"端口 {port} 已成功释放")
                 return True
 
