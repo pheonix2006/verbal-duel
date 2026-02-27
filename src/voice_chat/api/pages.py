@@ -12,15 +12,15 @@ router = APIRouter()
 @router.get("/", response_class=HTMLResponse)
 async def root():
     """主页 - 返回前端页面"""
-    index_path = STATIC_DIR / "index.html"
+    index_path = STATIC_DIR / "html" / "index.html"
     if index_path.exists():
         with open(index_path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        # 添加版本号参数防止缓存
+        # 添加版本号参数防止缓存，更新路径
         version = int(time.time())
-        content = content.replace("/static/style.css", f"/static/style.css?v={version}")
-        content = content.replace("/static/app.js", f"/static/app.js?v={version}")
+        content = content.replace("/static/style.css", f"/static/css/style.css?v={version}")
+        content = content.replace("/static/app.js", f"/static/js/app.js?v={version}")
 
         return content
 
@@ -38,15 +38,15 @@ async def root():
 @router.get("/lobby", response_class=HTMLResponse)
 async def lobby():
     """口语练习大厅页面"""
-    lobby_path = STATIC_DIR / "lobby.html"
+    lobby_path = STATIC_DIR / "html" / "lobby.html"
     if lobby_path.exists():
         with open(lobby_path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        # 添加版本号参数防止缓存
+        # 添加版本号参数防止缓存，更新路径
         version = int(time.time())
-        content = content.replace("/static/style.css", f"/static/style.css?v={version}")
-        content = content.replace("/static/lobby.js", f"/static/lobby.js?v={version}")
+        content = content.replace("/static/style.css", f"/static/css/style.css?v={version}")
+        content = content.replace("/static/lobby.js", f"/static/js/lobby.js?v={version}")
 
         return content
 
@@ -64,15 +64,15 @@ async def lobby():
 @router.get("/gallery", response_class=HTMLResponse)
 async def gallery():
     """图鉴馆页面"""
-    gallery_path = STATIC_DIR / "gallery.html"
+    gallery_path = STATIC_DIR / "html" / "gallery.html"
     if gallery_path.exists():
         with open(gallery_path, "r", encoding="utf-8") as f:
             content = f.read()
 
-        # 添加版本号参数防止缓存
+        # 添加版本号参数防止缓存，更新路径
         version = int(time.time())
-        content = content.replace("/static/style.css", f"/static/style.css?v={version}")
-        content = content.replace("/static/gallery.js", f"/static/gallery.js?v={version}")
+        content = content.replace("/static/style.css", f"/static/css/style.css?v={version}")
+        content = content.replace("/static/gallery.js", f"/static/js/gallery.js?v={version}")
 
         return content
 
