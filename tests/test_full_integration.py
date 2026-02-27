@@ -89,9 +89,9 @@ class TestFullChatFlow:
         mock_chunk.choices[0].delta = mock_delta
         mock_client.chat.completions.create.return_value = iter([mock_chunk])
 
-        with patch('backend.chat.OpenAI', return_value=mock_client):
-            with patch('backend.chat.get_config') as mock_get_config:
-                with patch('backend.chat.database', self.mock_db):
+        with patch('src.voice_chat.services.chat.OpenAI', return_value=mock_client):
+            with patch('src.voice_chat.services.chat.get_config') as mock_get_config:
+                with patch('src.voice_chat.services.chat.database', self.mock_db):
                     mock_config = Mock()
                     mock_config.openrouter_api_key = "test-key"
                     mock_config.openrouter_base_url = "https://api.test.com"
@@ -252,9 +252,9 @@ class TestFullChatFlow:
         # 模拟流式响应
         mock_client.chat.completions.create.return_value = iter([mock_chunk])
 
-        with patch('backend.chat.OpenAI', return_value=mock_client):
-            with patch('backend.chat.get_config') as mock_get_config:
-                with patch('backend.chat.database', self.mock_db):
+        with patch('src.voice_chat.services.chat.OpenAI', return_value=mock_client):
+            with patch('src.voice_chat.services.chat.get_config') as mock_get_config:
+                with patch('src.voice_chat.services.chat.database', self.mock_db):
                     # 配置
                     mock_config = Mock()
                     mock_config.openrouter_api_key = "test-key"
@@ -315,9 +315,9 @@ class TestFullChatFlow:
         mock_chunk.choices[0].delta = mock_delta
         mock_client.chat.completions.create.return_value = iter([mock_chunk])
 
-        with patch('backend.chat.OpenAI', return_value=mock_client):
-            with patch('backend.chat.get_config') as mock_get_config:
-                with patch('backend.chat.database', self.mock_db):
+        with patch('src.voice_chat.services.chat.OpenAI', return_value=mock_client):
+            with patch('src.voice_chat.services.chat.get_config') as mock_get_config:
+                with patch('src.voice_chat.services.chat.database', self.mock_db):
                     mock_config = Mock()
                     mock_config.openrouter_api_key = "test-key"
                     mock_config.openrouter_base_url = "https://api.test.com"
@@ -366,9 +366,9 @@ class TestFullChatFlow:
         mock_chunk.choices[0].delta = mock_delta
         mock_client.chat.completions.create.return_value = iter([mock_chunk])
 
-        with patch('backend.chat.OpenAI', return_value=mock_client):
-            with patch('backend.chat.get_config') as mock_get_config:
-                with patch('backend.chat.database', self.mock_db):
+        with patch('src.voice_chat.services.chat.OpenAI', return_value=mock_client):
+            with patch('src.voice_chat.services.chat.get_config') as mock_get_config:
+                with patch('src.voice_chat.services.chat.database', self.mock_db):
                     mock_config = Mock()
                     mock_config.openrouter_api_key = "test-key"
                     mock_config.openrouter_base_url = "https://api.test.com"

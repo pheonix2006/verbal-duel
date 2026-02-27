@@ -690,7 +690,7 @@ class TestReportAPIEndpoints:
 
     def test_report_generate_request_model(self):
         """测试报告生成请求模型"""
-        from src.voice_chat.main import ReportGenerateRequest
+        from src.voice_chat.models import ReportGenerateRequest
 
         request = ReportGenerateRequest(
             conversation_id="conv-123",
@@ -704,7 +704,7 @@ class TestReportAPIEndpoints:
 
     def test_report_response_model(self):
         """测试报告响应模型"""
-        from src.voice_chat.main import ReportResponse
+        from src.voice_chat.models import ReportResponse
 
         response = ReportResponse(
             conversation_id="conv-123",
@@ -726,7 +726,7 @@ class TestReportAPIEndpoints:
 
     def test_report_generate_request_minimal(self):
         """测试最小报告生成请求"""
-        from src.voice_chat.main import ReportGenerateRequest
+        from src.voice_chat.models import ReportGenerateRequest
 
         request = ReportGenerateRequest(conversation_id="conv-123")
 

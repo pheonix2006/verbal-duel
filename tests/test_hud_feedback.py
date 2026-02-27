@@ -18,7 +18,7 @@ class TestShadowFeedbackRequest:
 
     def test_shadow_feedback_request_model(self):
         """测试 ShadowFeedbackRequest 模型可以正确创建"""
-        from src.voice_chat.main import ShadowFeedbackRequest
+        from src.voice_chat.models import ShadowFeedbackRequest
 
         request = ShadowFeedbackRequest(
             scenario_id="test-scenario-001",
@@ -34,7 +34,7 @@ class TestShadowFeedbackRequest:
 
     def test_shadow_feedback_request_optional_fields(self):
         """测试可选字段"""
-        from src.voice_chat.main import ShadowFeedbackRequest
+        from src.voice_chat.models import ShadowFeedbackRequest
 
         # session_context 是可选的
         request = ShadowFeedbackRequest(
@@ -118,7 +118,7 @@ class TestScenarioChatShadowEvaluation:
     def test_scenario_chat_includes_shadow_evaluation(self):
         """测试 scenario_chat 响应包含 shadow_evaluation 字段"""
         # 这个测试验证 ChatResponse 模型包含 shadow_evaluation 字段
-        from src.voice_chat.main import ChatResponse
+        from src.voice_chat.models import ChatResponse
 
         response = ChatResponse(
             audio="dGVzdA==",  # base64 "test"
@@ -138,7 +138,7 @@ class TestScenarioChatShadowEvaluation:
 
     def test_shadow_evaluation_includes_hud_feedback(self):
         """测试 shadow_evaluation 包含 HUD 反馈数据"""
-        from src.voice_chat.main import ChatResponse
+        from src.voice_chat.models import ChatResponse
 
         # 模拟完整的 shadow_evaluation 响应
         shadow_eval = {
@@ -176,7 +176,7 @@ class TestHUDFeedbackDataStructure:
 
     def test_positive_feedback_structure(self):
         """测试正向反馈数据结构"""
-        from src.voice_chat.main import HUDPositiveFeedback
+        from src.voice_chat.models import HUDPositiveFeedback
 
         feedback = HUDPositiveFeedback(
             type="native_expression",
@@ -192,7 +192,7 @@ class TestHUDFeedbackDataStructure:
 
     def test_correction_structure(self):
         """测试纠正提示数据结构"""
-        from src.voice_chat.main import HUDCorrection
+        from src.voice_chat.models import HUDCorrection
 
         correction = HUDCorrection(
             type="grammar",

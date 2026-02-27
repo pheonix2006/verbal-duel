@@ -147,8 +147,8 @@ class TestScenarioChatEndpoint:
         mock_chat_manager = Mock()
         mock_chat_manager.chat = mock_chat
 
-        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
-             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.api.scenario.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
 
             # 准备有效的测试音频
             test_audio = base64.b64encode(b"test_webm_audio").decode("utf-8")
@@ -264,8 +264,8 @@ class TestScenarioChatEndpoint:
             "Test user transcript"  # user_transcript
         ))
 
-        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
-             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.api.scenario.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
 
             # 准备测试音频 (模拟 webm 格式)
             test_webm_audio = base64.b64encode(b"test_webm_audio_data").decode("utf-8")
@@ -337,7 +337,7 @@ class TestScenarioChatEndpoint:
         mock_audio_processor = Mock()
         mock_audio_processor.validate_audio_data = Mock(return_value=False)
 
-        with patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
             response = client.post(
                 "/api/scenario-chat",
                 json={
@@ -377,7 +377,7 @@ class TestScenarioChatEndpoint:
         mock_audio_processor.validate_audio_data = Mock(return_value=True)
         mock_audio_processor.process_input_audio = Mock(return_value=None)  # 转换失败
 
-        with patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
             response = client.post(
                 "/api/scenario-chat",
                 json={
@@ -451,8 +451,9 @@ class TestScenarioChatShadowEvaluatorIntegration:
             "I would like to request a refund please."
         ))
 
-        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
-             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        # 修复: mock 需要在调用点进行 patch
+        with patch('src.voice_chat.api.scenario.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
 
             test_audio = base64.b64encode(b"test_audio").decode("utf-8")
 
@@ -522,8 +523,9 @@ class TestScenarioChatShadowEvaluatorIntegration:
             "I'm not being funny, but this is a piece of cake!"
         ))
 
-        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
-             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        # 修复: mock 需要在调用点进行 patch
+        with patch('src.voice_chat.api.scenario.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
 
             response = client.post(
                 "/api/scenario-chat",
@@ -586,8 +588,9 @@ class TestScenarioChatShadowEvaluatorIntegration:
             "I would like to request a refund please."
         ))
 
-        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
-             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        # 修复: mock 需要在调用点进行 patch
+        with patch('src.voice_chat.api.scenario.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
 
             response = client.post(
                 "/api/scenario-chat",
@@ -642,8 +645,8 @@ class TestScenarioChatShadowEvaluatorIntegration:
             None
         ))
 
-        with patch('src.voice_chat.services.chat.get_chat_manager', return_value=mock_chat_manager), \
-             patch('src.voice_chat.services.audio.get_audio_processor', return_value=mock_audio_processor):
+        with patch('src.voice_chat.api.scenario.get_chat_manager', return_value=mock_chat_manager), \
+             patch('src.voice_chat.api.scenario.get_audio_processor', return_value=mock_audio_processor):
 
             response = client.post(
                 "/api/scenario-chat",

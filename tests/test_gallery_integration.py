@@ -48,7 +48,7 @@ class TestGalleryAutoCollection:
         native_expressions = ["piece of cake", "break a leg"]
 
         # 使用 mock 来替换全局 manager
-        with patch('backend.gallery.get_collection_manager', return_value=manager):
+        with patch('src.voice_chat.services.gallery.get_collection_manager', return_value=manager):
             # 调用自动收集
             evaluator._collect_native_expressions(native_expressions, scenario)
 
@@ -85,7 +85,7 @@ class TestGalleryAutoCollection:
         }
 
         # 使用 mock 来替换全局 manager
-        with patch('backend.gallery.get_collection_manager', return_value=manager):
+        with patch('src.voice_chat.services.gallery.get_collection_manager', return_value=manager):
             # 尝试自动收集已存在的表达
             evaluator._collect_native_expressions(["piece of cake"], scenario)
 
@@ -99,7 +99,7 @@ class TestGalleryAutoCollection:
         scenario = {"scenario_id": "test", "title": "测试"}
 
         # 使用 mock 来替换全局 manager
-        with patch('backend.gallery.get_collection_manager', return_value=manager):
+        with patch('src.voice_chat.services.gallery.get_collection_manager', return_value=manager):
             # 不应该抛出异常
             evaluator._collect_native_expressions([], scenario)
 

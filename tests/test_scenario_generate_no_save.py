@@ -36,7 +36,8 @@ class TestScenarioGenerateNoAutoSave:
             "npc_role": "Role"
         }
 
-        with patch('src.voice_chat.main.get_scenario_generator') as mock_get_generator:
+        # 修复: mock 需要在调用点进行 patch
+        with patch('src.voice_chat.api.scenario.get_scenario_generator_instance') as mock_get_generator:
             mock_generator = MagicMock()
             mock_generator.generate.return_value = mock_scenario
             mock_get_generator.return_value = mock_generator
